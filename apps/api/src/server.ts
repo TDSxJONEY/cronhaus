@@ -12,11 +12,14 @@ import type { AppConfig } from "./config.js";
 import { errorHandler, notFoundHandler } from "./http/errors.js";
 import { jobsRoutes } from "./http/routes/jobs.js";
 import { runsRoutes } from "./http/routes/runs.js";
+import { testSinkRoutes } from "./http/routes/test-sink.js";
 
 export interface BuildServerOptions {
   readonly config: AppConfig;
   readonly pool: Pool;
   readonly logger?: FastifyServerOptions["logger"];
+  /** Injected randomness for the test-sink's failure dial (test seam). */
+  readonly testSinkRandom?: () => number;
 }
 
 export function buildServer(options: BuildServerOptions): FastifyInstance {
@@ -36,6 +39,11 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
 
   app.register(jobsRoutes, { pool: options.pool });
   app.register(runsRoutes, { pool: options.pool });
+
+  // The built-in dummy target (ADR-008) needs no pool: it is a stateless echo.
+  app.register(testSinkRoutes, {
+    ...(options.testSinkRandom === undefined ? {} : { random: options.testSinkRandom }),
+  });
 
   return app;
 }

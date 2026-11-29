@@ -15,6 +15,15 @@ export const SCHEDULE_TYPES = ["cron", "once", "webhook"] as const;
 
 export const uuidSchema = z.uuid();
 
+/** The built-in dummy target (ADR-008): a stateless echo with a failure dial. */
+export const testSinkQuerySchema = z.object({
+  status: z.coerce.number().int().min(100).max(599).optional(),
+  failRate: z.coerce.number().min(0).max(1).optional(),
+  delayMs: z.coerce.number().int().min(0).max(30000).default(0),
+});
+
+export type TestSinkQuery = z.output<typeof testSinkQuerySchema>;
+
 /** http/https only — a job target that speaks anything else is a config mistake. */
 const httpUrlSchema = z
   .string()
