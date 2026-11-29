@@ -3,6 +3,7 @@ node_modules/
 
 # builds
 dist/
+.next/
 *.tsbuildinfo
 
 # env & secrets (never commit real values)
