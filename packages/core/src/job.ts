@@ -9,6 +9,13 @@ import type { RunState } from "./run-state.js";
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
 export type ScheduleType = "cron" | "once" | "webhook";
 
+/**
+ * What went wrong with an attempt, from the worker's point of view.
+ *
+ * `invalid_url` is deliberately its own kind rather than `unknown`: a target URL
+ * that is not http(s) cannot be fetched at all, which is a configuration error the
+ * operator can fix, not a mystery.
+ */
 export type ErrorKind =
   | "timeout"
   | "dns"
@@ -16,7 +23,8 @@ export type ErrorKind =
   | "http_5xx"
   | "http_4xx"
   | "aborted"
-  | "unknown";
+  | "unknown"
+  | "invalid_url";
 
 export interface JobConfig {
   name: string;

@@ -8,7 +8,12 @@ import type { Pool } from "pg";
 import { shouldRetry, type RunRow } from "@cronhaus/core";
 import { claimRuns, finishRun } from "../db/runs.js";
 import { getJob } from "../db/jobs.js";
-import { executeTarget, type AttemptResult, type ExecuteTargetInput } from "./executor.js";
+import {
+  executeTarget,
+  InvalidTargetUrlError,
+  type AttemptResult,
+  type ExecuteTargetInput,
+} from "./executor.js";
 import type { WorkerDeps, WorkerJob } from "./worker.js";
 
 export interface WorkerDepsOptions {
@@ -57,7 +62,40 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
         shutdownSignal,
         ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
       };
-      return executeTarget(input);
+
+      try {
+        return await executeTarget(input);
+      } catch (error) {
+        // An executor throw used to escape this method, reject the worker's
+        // per-run promise, and take the whole process down with an unhandled
+        // rejection - which then restarted, reclaimed the same run, and crashed
+        // again. An attempt always resolves to a result now.
+        if (error instanceof InvalidTargetUrlError) {
+          // A misconfigured job: terminal, and distinguishable in the DLQ.
+          return {
+            outcome: "final",
+            httpStatus: null,
+            durationMs: 0,
+            responsePreview: null,
+            errorKind: "invalid_url",
+            errorMessage: error.message,
+          };
+        }
+        // Anything else is unexpected; classify it as retryable so the run goes
+        // back to the queue with backoff rather than being lost, and say so loudly.
+        log("executor threw unexpectedly", {
+          run: job.run.id,
+          err: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          outcome: "retryable",
+          httpStatus: null,
+          durationMs: 0,
+          responsePreview: null,
+          errorKind: "unknown",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        };
+      }
     },
     async finish(run: RunRow, job: WorkerJob, result: AttemptResult): Promise<void> {
       if (result.outcome === "aborted") return;

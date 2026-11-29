@@ -12,7 +12,8 @@ export type ErrorKind =
   | "http_5xx"
   | "http_4xx"
   | "aborted"
-  | "unknown";
+  | "unknown"
+  | "invalid_url";
 
 const STATE_META: Record<RunState, { label: string; tone: "ok" | "warn" | "bad" | "muted"; pulse: boolean }> = {
   pending: { label: "pending", tone: "muted", pulse: false },
@@ -33,6 +34,7 @@ const ERROR_LABELS: Record<ErrorKind, string> = {
   http_4xx: "target 4xx",
   aborted: "aborted",
   unknown: "unknown error",
+  invalid_url: "invalid target URL",
 };
 
 export function errorLabel(kind: string | null): string {

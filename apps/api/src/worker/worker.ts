@@ -158,14 +158,41 @@ export class Worker {
       this.log("failed to load job for run", { run: run.id, err: String(error) });
       return;
     }
-    const result = await this.deps.execute(job, this.shutdownSignal);
+
+    let result: AttemptResult;
+    try {
+      result = await this.deps.execute(job, this.shutdownSignal);
+    } catch (error) {
+      // The last line of defence. An executor that throws takes down the whole
+      // process through an unhandled rejection, and a worker that keeps dying
+      // takes the scheduler and the API with it. The run is left leased so it is
+      // retried rather than lost, and the failure is recorded loudly.
+      this.log("run execution threw", {
+        run: run.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
     if (result.outcome === "aborted") {
       // Cancelled work: leave the lease to lapse. Recording a failure here would
       // stamp a lie into the audit trail.
       this.log("run aborted, lease left to expire", { run: run.id, reason: result.reason });
       return;
     }
-    await this.deps.finish(run, job, result);
+
+    try {
+      await this.deps.finish(run, job, result);
+    } catch (error) {
+      // A failed write-back must not become an unhandled rejection either: the
+      // lease lapses and the run is retried.
+      this.log("failed to record run outcome", {
+        run: run.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
     this.log("run finished", {
       run: run.id,
       outcome: result.outcome,

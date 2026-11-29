@@ -119,11 +119,19 @@ describe.skipIf(!TEST_DATABASE_URL)("migrateDb against Postgres", () => {
 
   it("applies every migration in order and records the ledger", async () => {
     const applied = await migrateDb(pool, MIGRATIONS_DIR);
-    expect(applied.map((m) => m.name)).toEqual(["001_jobs.sql", "002_runs.sql"]);
+    expect(applied.map((m) => m.name)).toEqual([
+      "001_jobs.sql",
+      "002_runs.sql",
+      "003_runs_error_kind_invalid_url.sql",
+    ]);
 
     const ledger = await pool.query("select name, checksum from schema_migrations order by name");
-    expect(ledger.rows).toHaveLength(2);
-    expect(ledger.rows.map((r) => r.name as string)).toEqual(["001_jobs.sql", "002_runs.sql"]);
+    expect(ledger.rows).toHaveLength(3);
+    expect(ledger.rows.map((r) => r.name as string)).toEqual([
+      "001_jobs.sql",
+      "002_runs.sql",
+      "003_runs_error_kind_invalid_url.sql",
+    ]);
 
     const tables = await pool.query<{ table_name: string }>(
       "select table_name from information_schema.tables where table_schema = 'public'",
@@ -131,6 +139,28 @@ describe.skipIf(!TEST_DATABASE_URL)("migrateDb against Postgres", () => {
     expect(tables.rows.map((r) => r.table_name).sort()).toEqual(
       ["jobs", "runs", "schema_migrations"].sort(),
     );
+  });
+
+  it("accepts the invalid_url error kind a misconfigured job produces", async () => {
+    await migrateDb(pool, MIGRATIONS_DIR);
+    await pool.query(
+      `insert into jobs (name, target_url, method, schedule_type, cron_expression, timezone)
+       values ('constraint probe', 'https://example.com', 'GET', 'cron', '* * * * *', 'UTC')`,
+    );
+
+    // The constraint is the reason this kind exists: without it the insert below
+    // would fail and a misconfigured job could never be recorded terminal.
+    const inserted = await pool.query(
+      `insert into runs (job_id, state, attempt, scheduled_for, error_kind)
+       select id, 'dead', 1, now(), 'invalid_url' from jobs order by created_at desc limit 1
+       returning id`,
+    );
+    expect(inserted.rows).toHaveLength(1);
+
+    const allowed = await pool.query<{ check: string }>(
+      "select pg_get_constraintdef(oid) as check from pg_constraint where conname = 'runs_error_kind_check'",
+    );
+    expect(allowed.rows[0]?.check).toContain("invalid_url");
   });
 
   it("is a no-op the second time", async () => {
