@@ -8,9 +8,9 @@
     "allowJs": true,
     "incremental": true,
     "moduleDetection": "force",
-    "types": [
-      "node"
-    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "plugins": [

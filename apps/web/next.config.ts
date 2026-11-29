@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000",
   },
+  webpack: (config) => {
+    // The rest of the monorepo compiles under NodeNext, where a relative import
+    // of a TypeScript module must be written with its `.js` output name. Teach
+    // webpack the same mapping so the whole repo keeps one import convention.
+    config.resolve.extensionAlias = { ".js": [".ts", ".tsx", ".js"] };
+    return config;
+  },
 };
 
 export default nextConfig;
