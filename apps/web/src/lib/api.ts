@@ -1,0 +1,199 @@
+/**
+ * Typed client for the Cronhaus API.
+ *
+ * One module owns the contract: the base URL, the envelope's error shape, and
+ * the translation of transport failures into states the UI can render. Keeping it
+ * out of the components is what makes the whole surface testable without a
+ * browser, and without mocking fetch.
+ */
+
+const DEFAULT_API_URL = "http://localhost:4000";
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: unknown };
+}
+
+export class ApiRequestError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+/** A failure to reach the API at all — distinct from the API saying no. */
+export class ApiUnreachableError extends Error {
+  constructor(readonly url: string, cause: unknown) {
+    super(`cannot reach the Cronhaus API at ${url}`);
+    this.name = "ApiUnreachableError";
+    this.cause = cause;
+  }
+}
+
+export interface Job {
+  id: string;
+  name: string;
+  targetUrl: string;
+  method: string;
+  headers: Record<string, string>;
+  body: unknown;
+  scheduleType: "cron" | "once" | "webhook";
+  cronExpression: string | null;
+  timezone: string;
+  runAt: string | null;
+  nextRunAt: string | null;
+  enabled: boolean;
+  timeoutMs: number;
+  maxAttempts: number;
+  backoff: { baseMs: number; factor: number; maxMs: number; jitter: "none" | "full" };
+  concurrencyLimit: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Run {
+  id: string;
+  jobId: string;
+  attempt: number;
+  state: "pending" | "running" | "succeeded" | "dead";
+  scheduledFor: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  leaseExpiresAt: string | null;
+  lockedBy: string | null;
+  durationMs: number | null;
+  httpStatus: number | null;
+  requestSnapshot: unknown;
+  responsePreview: string | null;
+  errorKind: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface Page<T> {
+  items: readonly T[];
+  nextCursor: string | null;
+}
+
+export interface JobCreateInput {
+  name: string;
+  targetUrl: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  scheduleType: "cron" | "once" | "webhook";
+  cronExpression?: string | null;
+  timezone?: string;
+  runAt?: string | null;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  backoff?: Job["backoff"];
+  concurrencyLimit?: number;
+  enabled?: boolean;
+}
+
+export interface CronhausApi {
+  baseUrl: string;
+  listJobs(cursor?: string | null): Promise<Page<Job>>;
+  getJob(id: string): Promise<Job>;
+  createJob(input: JobCreateInput): Promise<Job>;
+  updateJob(id: string, patch: Partial<JobCreateInput>): Promise<Job>;
+  deleteJob(id: string): Promise<void>;
+  listRuns(filter?: { jobId?: string; state?: Run["state"]; cursor?: string | null }): Promise<Page<Run>>;
+  replayRun(id: string): Promise<Run>;
+}
+
+function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  if (typeof value !== "object" || value === null) return false;
+  const body = value as { error?: unknown };
+  return typeof body.error === "object" && body.error !== null && "code" in body.error;
+}
+
+async function parseBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (text === "") return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_API_URL): CronhausApi {
+  const root = baseUrl.replace(/\/$/, "");
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${root}${path}`, {
+        ...init,
+        headers: {
+          accept: "application/json",
+          ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+          ...init?.headers,
+        },
+      });
+    } catch (cause) {
+      throw new ApiUnreachableError(root, cause);
+    }
+
+    const body = await parseBody(response);
+    if (!response.ok) {
+      if (isApiErrorBody(body)) {
+        throw new ApiRequestError(response.status, body.error.code, body.error.message, body.error.details);
+      }
+      throw new ApiRequestError(response.status, "unknown", `request failed with ${response.status}`);
+    }
+    return body as T;
+  }
+
+  return {
+    baseUrl: root,
+    async listJobs(cursor = null): Promise<Page<Job>> {
+      const query = cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+      const body = await request<{ jobs: Job[]; nextCursor: string | null }>(`/v1/jobs${query}`);
+      return { items: body.jobs, nextCursor: body.nextCursor };
+    },
+    async getJob(id) {
+      const body = await request<{ job: Job }>(`/v1/jobs/${id}`);
+      return body.job;
+    },
+    async createJob(input) {
+      const body = await request<{ job: Job }>("/v1/jobs", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return body.job;
+    },
+    async updateJob(id, patch) {
+      const body = await request<{ job: Job }>(`/v1/jobs/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      return body.job;
+    },
+    async deleteJob(id) {
+      await request<null>(`/v1/jobs/${id}`, { method: "DELETE" });
+    },
+    async listRuns(filter: { jobId?: string; state?: Run["state"]; cursor?: string | null } = {}): Promise<Page<Run>> {
+      const params = new URLSearchParams();
+      if (filter.jobId) params.set("jobId", filter.jobId);
+      if (filter.state) params.set("state", filter.state);
+      if (filter.cursor) params.set("cursor", filter.cursor);
+      const query = params.toString();
+      const body = await request<{ runs: Run[]; nextCursor: string | null }>(
+        `/v1/runs${query === "" ? "" : `?${query}`}`,
+      );
+      return { items: body.runs, nextCursor: body.nextCursor };
+    },
+    async replayRun(id) {
+      const body = await request<{ run: Run }>(`/v1/runs/${id}/replay`, { method: "POST" });
+      return body.run;
+    },
+  };
+}
