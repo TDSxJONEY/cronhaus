@@ -119,6 +119,49 @@ export async function enqueueRun(
   return toRunRow(rows[0]!);
 }
 
+/**
+ * Replay a dead run (ADR-003): insert a NEW pending run carrying the original's
+ * request snapshot. The dead row is never touched — attempt counts, timestamps,
+ * and the error trail stay exactly as they were, so the audit trail proves both
+ * what failed and what was retried.
+ *
+ * Returns null when the run does not exist. A run that is not `dead` is refused
+ * by the caller: replaying a live run would duplicate work that is still owned
+ * by its lease.
+ */
+export async function replayRun(
+  pool: Pool,
+  runId: string,
+  now: Date = new Date(),
+): Promise<RunRow | null> {
+  const original = await pool.query<RawRunRow>("select * from runs where id = $1", [runId]);
+  const source = original.rows[0];
+  if (source === undefined) return null;
+  if (source.state !== "dead") {
+    throw new RunNotReplayableError(source.state);
+  }
+
+  const { rows } = await pool.query<RawRunRow>(
+    `insert into runs (job_id, state, scheduled_for, request_snapshot)
+     values ($1, 'pending', $2, $3)
+     returning *`,
+    [
+      source.job_id,
+      now,
+      source.request_snapshot === null ? null : JSON.stringify(source.request_snapshot),
+    ],
+  );
+  return toRunRow(rows[0]!);
+}
+
+/** A run that is not in the dead-letter queue cannot be replayed. */
+export class RunNotReplayableError extends Error {
+  constructor(readonly state: string) {
+    super(`run is ${state}; only dead runs can be replayed`);
+    this.name = "RunNotReplayableError";
+  }
+}
+
 export interface FinishRunInput {
   readonly runId: string;
   /** The worker that owns the run right now; a mismatch means the lease moved on. */

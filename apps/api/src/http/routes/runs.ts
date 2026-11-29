@@ -1,13 +1,14 @@
 /**
- * Run log routes. Read-only: runs are written by the scheduler and workers,
- * never by a client — replay and run-now arrive in v0.2/v0.3.
+ * Run log routes. Runs are written by the scheduler and workers; the only client
+ * operation is replay, which copies a dead run into a new pending one (ADR-003).
+ * Run-now and idempotency keys arrive in v0.3.
  */
 
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { isRunState } from "@cronhaus/core";
-import { listRuns } from "../../db/runs.js";
+import { listRuns, replayRun, RunNotReplayableError } from "../../db/runs.js";
 import { CursorError } from "../../db/cursor.js";
 import { uuidSchema } from "../schemas.js";
 import { sendApiError } from "../errors.js";
@@ -56,5 +57,25 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
       return;
     }
     reply.send({ run: rows[0] });
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/runs/:id/replay", async (request, reply) => {
+    const id = uuidSchema.parse(request.params.id);
+    try {
+      const replayed = await replayRun(pool, id);
+      if (replayed === null) {
+        sendApiError(reply, 404, "not_found", `run ${id} not found`);
+        return;
+      }
+      reply.code(201).send({ run: replayed });
+    } catch (error) {
+      if (error instanceof RunNotReplayableError) {
+        // 409, not 400: the request was well formed, the run is just not in a
+        // state that can be replayed.
+        sendApiError(reply, 409, "conflict", error.message);
+        return;
+      }
+      throw error;
+    }
   });
 };
