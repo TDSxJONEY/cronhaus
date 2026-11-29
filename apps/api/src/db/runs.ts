@@ -9,7 +9,7 @@
  * new owner's attempt.
  */
 
-import type { Pool, PoolClient } from "pg";
+import { Pool, type PoolClient } from "pg";
 import {
   eventForOutcome,
   nextAttemptAt,
@@ -62,19 +62,77 @@ export function toRunRow(row: RawRunRow): RunRow {
   };
 }
 
-const CLAIM_SQL = `
+/*
+ * Per-job concurrency has to be enforced from inside one statement, which rules
+ * out a correlated `count(*)`: the statement's own snapshot cannot see the rows
+ * it is currently updating, so a naive check would happily claim a second run of
+ * a job it just leased.
+ *
+ * So the slot count is taken once per job (against committed rows only), each
+ * candidate is ranked within its job, and only the first `free` of each are
+ * claimable. That makes the cap exact even mid-statement.
+ *
+ * A run whose lease expired is NOT counted as running — its worker is gone, so it
+ * must not hold its job's slot; instead it is a candidate like any other, ranked
+ * by age, and the reclaim path gets it first.
+ */
+/*
+ * Claiming is two statements inside one transaction, because the two guarantees
+ * pull in different directions:
+ *
+ *  1. `FOR UPDATE SKIP LOCKED` must be taken on the `runs` rows alone. Writing it
+ *     against a CTE that also reads `jobs` makes Postgres lock the jobs rows too,
+ *     which serialises the scheduler against the workers.
+ *  2. `concurrency_limit` cannot be a correlated count inside the UPDATE: the
+ *     statement's snapshot cannot see rows it is itself changing, so a naive
+ *     check would claim a second run of the job it just leased.
+ *
+ * So: lock the due candidates (oldest first, skipping rows another claimant
+ * holds), then rank that locked set per job and start only as many as the job
+ * has free slots. Slot counts are read from committed rows; a run whose lease
+ * expired is not counted as running — its worker is gone, so it must not hold
+ * its job's slot. Instead it is a candidate like any other, and being the oldest
+ * row of its job it is ranked first, so the reclaim path gets it.
+ */
+const LOCK_DUE_SQL = `
+  select id, job_id, scheduled_for, state, attempt
+    from runs
+   where (state = 'pending' and scheduled_for <= $1)
+      or (state = 'running' and lease_expires_at < $1)
+   order by scheduled_for, id
+   for update skip locked
+   limit $2
+`;
+
+const CLAIM_LOCKED_SQL = `
+  with locked as (
+    select * from unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) as t(id, job_id, scheduled_for)
+  ),
+  slots as (
+    select j.id as job_id,
+           greatest(j.concurrency_limit - (
+             select count(*)
+               from runs active
+              where active.job_id = j.id
+                and active.state = 'running'
+                and active.lease_expires_at >= now()
+           ), 0) as free
+      from jobs j
+     where j.id in (select distinct job_id from locked)
+  ),
+  ranked as (
+    select l.id,
+           row_number() over (partition by l.job_id order by l.scheduled_for, l.id) as pos,
+           s.free
+      from locked l
+      join slots s on s.job_id = l.job_id
+  )
   update runs
      set state = 'running',
-         locked_by = $1,
+         locked_by = $4,
          attempt = attempt + 1,
-         lease_expires_at = now() + ($2::int * interval '1 millisecond')
-   where id in (
-     select id from runs
-      where (state = 'pending' and scheduled_for <= now())
-         or (state = 'running' and lease_expires_at < now())
-      order by scheduled_for
-      for update skip locked
-      limit $3 )
+         lease_expires_at = now() + ($5::int * interval '1 millisecond')
+   where id in (select id from ranked where pos <= free)
    returning *
 `;
 
@@ -87,22 +145,60 @@ export type Db = Pool | PoolClient;
 /**
  * Lease up to `limit` runs for `workerId`.
  *
- * Two properties make this the queue:
- *   - `scheduled_for <= now()` means a run is claimable only when its retry
- *     backoff has elapsed — a run put back in the queue cannot fire instantly;
- *   - `skip locked` means two concurrent workers holding a transaction get
- *     disjoint sets.
+ * Three properties make this the queue:
+ *   - a run is claimable only once its backoff has elapsed, so a run put back in
+ *     the queue cannot fire instantly;
+ *   - two workers holding a transaction get disjoint sets (skip locked);
+ *   - a job never runs more than its `concurrency_limit` at once.
+ *
+ * When handed a pool this opens its own transaction so the row locks are held
+ * across both statements; when handed a checked-out client the caller owns the
+ * transaction (that is how the race tests drive two claimants at once).
  */
 export async function claimRuns(
   db: Db,
   options: { workerId: string; limit: number; leaseMs: number },
 ): Promise<readonly RunRow[]> {
-  const { rows } = await db.query<RawRunRow>(CLAIM_SQL, [
+  if (db instanceof Pool) {
+    const client = await db.connect();
+    try {
+      await client.query("begin");
+      const rows = await claimWithClient(client, options);
+      await client.query("commit");
+      return rows;
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  return claimWithClient(db, options);
+}
+
+async function claimWithClient(
+  client: PoolClient,
+  options: { workerId: string; limit: number; leaseMs: number },
+): Promise<readonly RunRow[]> {
+  const now = new Date();
+  const due = await client.query<{ id: string; job_id: string; scheduled_for: Date }>(
+    LOCK_DUE_SQL,
+    [now, options.limit],
+  );
+  if (due.rows.length === 0) return [];
+
+  const ids = due.rows.map((row) => row.id);
+  const jobIds = due.rows.map((row) => row.job_id);
+  const scheduledFor = due.rows.map((row) => new Date(row.scheduled_for));
+
+  const claimed = await client.query<RawRunRow>(CLAIM_LOCKED_SQL, [
+    ids,
+    jobIds,
+    scheduledFor,
     options.workerId,
     options.leaseMs,
-    options.limit,
   ]);
-  return rows.map(toRunRow);
+  return claimed.rows.map(toRunRow);
 }
 
 /** Insert a pending run — the scheduler's output, the worker's input. */

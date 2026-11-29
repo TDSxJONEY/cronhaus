@@ -103,6 +103,89 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("runs", () => {
       // attempt 1 was already burned by the crashed worker; reclaim does +1 more.
       expect(reclaimed[0]!.attempt).toBe(2);
     });
+
+    describe("per-job concurrency limit", () => {
+      it("never lets a job run more than its limit at once", async () => {
+        const jobId = await makeJob(pool);
+        await pool.query("update jobs set concurrency_limit = 1 where id = $1", [jobId]);
+        await makeRun(pool, { jobId });
+        await makeRun(pool, { jobId });
+
+        const first = await claimRuns(pool, { workerId: "w", limit: 5, leaseMs: 60_000 });
+        expect(first).toHaveLength(1);
+
+        // A second claim while the first run is still leased finds nothing for
+        // this job, even though another of its runs is pending and due.
+        expect(await claimRuns(pool, { workerId: "w", limit: 5, leaseMs: 60_000 })).toHaveLength(0);
+      });
+
+      it("frees the slot when the running attempt finishes", async () => {
+        const jobId = await makeJob(pool);
+        await pool.query("update jobs set concurrency_limit = 1 where id = $1", [jobId]);
+        await makeRun(pool, { jobId });
+        await makeRun(pool, { jobId });
+
+        const [claimed] = await claimRuns(pool, { workerId: "w", limit: 1, leaseMs: 60_000 });
+        await finishRun(pool, {
+          runId: claimed!.id,
+          workerId: "w",
+          outcome: "succeeded",
+          finishedAt: new Date(),
+          attempt: claimed!.attempt,
+          durationMs: 1,
+          httpStatus: 200,
+          responsePreview: null,
+          errorKind: null,
+          errorMessage: null,
+          maxAttempts: 5,
+          backoff: BACKOFF,
+        });
+
+        const next = await claimRuns(pool, { workerId: "w", limit: 1, leaseMs: 60_000 });
+        expect(next).toHaveLength(1);
+        expect(next[0]!.id).not.toBe(claimed!.id);
+      });
+
+      it("lets other jobs run while one is saturated", async () => {
+        const busy = await makeJob(pool);
+        await pool.query("update jobs set concurrency_limit = 1 where id = $1", [busy]);
+        const idle = await makeJob(pool);
+        const busyRun = await makeRun(pool, { jobId: busy });
+        const idleRun = await makeRun(pool, { jobId: idle });
+
+        const claimed = await claimRuns(pool, { workerId: "w", limit: 5, leaseMs: 60_000 });
+        expect(claimed.map((r) => r.id).sort()).toEqual([busyRun.id, idleRun.id].sort());
+
+        const second = await claimRuns(pool, { workerId: "w", limit: 5, leaseMs: 60_000 });
+        expect(second).toHaveLength(0);
+      });
+
+      it("keeps a crashed worker's run in its job's slot until reclaimed", async () => {
+        const jobId = await makeJob(pool);
+        await pool.query("update jobs set concurrency_limit = 1 where id = $1", [jobId]);
+        await makeRun(pool, { jobId });
+        await makeRun(pool, { jobId });
+
+        await claimRuns(pool, { workerId: "crashed", limit: 1, leaseMs: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        // The expired lease frees the SLOT too (the row is reclaimable), so the
+        // second run becomes claimable — the slot is only held while a lease is live.
+        const next = await claimRuns(pool, { workerId: "w", limit: 5, leaseMs: 60_000 });
+        expect(next).toHaveLength(1);
+        expect(next[0]!.lockedBy).toBe("w");
+      });
+
+      it("respects a limit above one", async () => {
+        const jobId = await makeJob(pool);
+        await pool.query("update jobs set concurrency_limit = 3 where id = $1", [jobId]);
+        for (let i = 0; i < 4; i += 1) await makeRun(pool, { jobId });
+
+        const claimed = await claimRuns(pool, { workerId: "w", limit: 10, leaseMs: 60_000 });
+        expect(claimed).toHaveLength(3);
+        expect(await claimRuns(pool, { workerId: "w", limit: 10, leaseMs: 60_000 })).toHaveLength(0);
+      });
+    });
   });
 
   describe("finishRun", () => {
