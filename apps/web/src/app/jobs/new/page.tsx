@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidCron, nextRunTimes } from "@cronhaus/core";
-import { ApiRequestError, createApi, type JobCreateInput } from "../../../lib/api.js";
+import { createJobAction, type CreateJobResult } from "../../../app/actions.js";
+import type { JobCreateInput } from "../../../lib/api.js";
 import { formatTimestamp } from "../../../lib/format.js";
 
 /**
@@ -13,6 +14,12 @@ import { formatTimestamp } from "../../../lib/format.js";
  * API uses, so an invalid expression is caught before a round trip rather than
  * coming back as a 400. That is the same pure core the scheduler runs on — one
  * implementation, shared by both edges.
+ *
+ * Submitting goes through a server action rather than calling the API from the
+ * browser: the API base URL baked into the client bundle names the compose service
+ * (`http://app:4000`), which only resolves from inside the container. Keeping the
+ * write on the server also matches how replay works, so there is one pattern rather
+ * than two.
  */
 export default function NewJobPage() {
   const router = useRouter();
@@ -26,7 +33,7 @@ export default function NewJobPage() {
   const [maxAttempts, setMaxAttempts] = useState(5);
   const [timeoutMs, setTimeoutMs] = useState(30000);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<{ message: string; fields: string[] } | null>(null);
+  const [error, setError] = useState<CreateJobResult | null>(null);
   const [created, setCreated] = useState<string | null>(null);
 
   const cronValid = scheduleType !== "cron" || isValidCron(cronExpression, timezone);
@@ -51,17 +58,16 @@ export default function NewJobPage() {
     };
 
     try {
-      const job = await createApi().createJob(input);
-      setCreated(job.id);
-    } catch (cause) {
-      if (cause instanceof ApiRequestError) {
-        const details = Array.isArray(cause.details)
-          ? cause.details.map((d: { path: string }) => d.path)
-          : [];
-        setError({ message: cause.message, fields: details });
-      } else {
-        setError({ message: "Could not reach the Cronhaus API.", fields: [] });
+      const result = await createJobAction(input);
+      if (result.ok && result.jobId !== undefined) {
+        setCreated(result.jobId);
+        return;
       }
+      setError(result);
+    } catch {
+      // A thrown action is still a failed create: the form already has a place
+      // for that sentence, so there is no reason to let it escape.
+      setError({ ok: false, message: "Could not create the job.", fields: [] });
     } finally {
       setSubmitting(false);
     }

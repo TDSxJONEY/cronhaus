@@ -10,9 +10,47 @@
  * in the same place it was clicked.
  */
 
-import { ApiRequestError, ApiUnreachableError, createApi } from "../lib/api.js";
+import { ApiRequestError, ApiUnreachableError, createApi, type JobCreateInput } from "../lib/api.js";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; message: string };
+
+export interface CreateJobResult {
+  ok: boolean;
+  jobId?: string;
+  /** A sentence for the banner under the form. */
+  message: string;
+  /** Field paths the API rejected, so the form can point at the right inputs. */
+  fields: string[];
+}
+
+function fieldPaths(details: unknown): string[] {
+  if (!Array.isArray(details)) return [];
+  return details
+    .map((detail) => (detail as { path?: unknown }).path)
+    .filter((path): path is string => typeof path === "string");
+}
+
+/**
+ * Create a job.
+ *
+ * Runs on the server, like replay: the browser never needs to reach the API
+ * directly, so the inlined `NEXT_PUBLIC_API_URL` (which names the compose service,
+ * e.g. `http://app:4000`) only ever has to resolve from inside this container.
+ */
+export async function createJobAction(input: JobCreateInput): Promise<CreateJobResult> {
+  try {
+    const job = await createApi().createJob(input);
+    return { ok: true, jobId: job.id, message: "Job created", fields: [] };
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { ok: false, message: error.message, fields: fieldPaths(error.details) };
+    }
+    if (error instanceof ApiUnreachableError) {
+      return { ok: false, message: "The Cronhaus API is not reachable.", fields: [] };
+    }
+    return { ok: false, message: "Could not create the job.", fields: [] };
+  }
+}
 
 export async function replayDeadRun(runId: string): Promise<ActionResult> {
   try {
