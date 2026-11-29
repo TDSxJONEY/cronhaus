@@ -1,0 +1,89 @@
+# Cronhaus — one command, the whole stack.
+#
+#   docker compose up
+#
+# Brings up Postgres and the API (with the engine running) plus the dashboard on
+# :3000. SEED_DEMO=true by default so the dashboard tells its story on first boot.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cronhaus
+      POSTGRES_PASSWORD: cronhaus
+      POSTGRES_DB: cronhaus
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cronhaus -d cronhaus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Not published by default: the API talks to it over the compose network.
+    # Change to "5432:5432" if you want to inspect the database with psql.
+    ports: []
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      DATABASE_URL: postgres://cronhaus:cronhaus@postgres:5432/cronhaus
+      NODE_ENV: production
+      SEED_DEMO: "true"
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        # Inlined at build time (Next public env): the browser bundle never talks
+        # to the API itself, but server-rendered pages do.
+        NEXT_PUBLIC_API_URL: http://app:4000
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Set at runtime as well as at build time: server-rendered pages fetch the
+      # API from inside this container, so they need the compose-network address,
+      # while the inlined bundle keeps the build-time value for any client code.
+      NEXT_PUBLIC_API_URL: http://app:4000
+    depends_on:
+      - app
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # Public exposure, opt-in (ADR-014). Bring it in with:
+  #   ACME_DOMAIN=cronhaus.duckdns.org docker compose --profile tls up
+  #
+  # Caddy terminates HTTPS for the domain and redirects HTTP to HTTPS. NOTE:
+  # authentication does not exist until v0.3, so this profile is for testing
+  # against a real domain - not for publishing an instance anyone else can reach.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    environment:
+      ACME_DOMAIN: ${ACME_DOMAIN:-cronhaus.duckdns.org}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - web
+      - app
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

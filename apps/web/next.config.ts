@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Standalone output: the Docker image carries only what the server needs, not
+  // the whole node_modules tree the build produced.
+  output: "standalone",
   // The API is the only external dependency the dashboard has; it is configured
   // at build time so the same image can be pointed at a different backend.
   env: {

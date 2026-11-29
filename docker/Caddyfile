@@ -1,0 +1,27 @@
+# Caddy reverse proxy for public exposure (ADR-014).
+#
+# The domain is substituted by compose from ACME_DOMAIN; Caddy then obtains and
+# renews a certificate for it automatically, with HTTP redirected to HTTPS.
+#
+# The API is exposed on /v1/* and /api/* so the dashboard and a caller's own
+# scripts reach the same origin — which also means the only thing standing between
+# a stranger and your jobs is API_KEYS. Set it.
+
+{$ACME_DOMAIN}:443 {
+	# No `tls` directive: a site address with a hostname is provisioned
+	# automatically by Caddy, which also keeps its own ACME account. An explicit
+	# `tls` line here would need arguments, which is the wrong tool for this.
+	encode gzip
+
+	# The dashboard.
+	reverse_proxy web:3000
+
+	# The API, including the webhook and test-sink surfaces.
+	@api path /v1/* /api/*
+	reverse_proxy @api app:4000
+}
+
+# Redirect plain HTTP to HTTPS.
+http://{$ACME_DOMAIN} {
+	redir https://{$ACME_DOMAIN}{uri} permanent
+}

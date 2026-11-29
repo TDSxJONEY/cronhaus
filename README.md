@@ -8,9 +8,92 @@ and one-command `docker compose up`.
 > [PROJECT_MEMORY.md](PROJECT_MEMORY.md); agent and contributor rules live in
 > [AGENT_RULES.md](AGENT_RULES.md).
 
+## Run it
+
+```bash
+docker compose up
+```
+
+That brings up Postgres, the engine (API + scheduler + worker in one process),
+and the dashboard, with demo data already seeded so nothing looks empty:
+
+| Service | URL |
+|---|---|
+| Dashboard | http://localhost:3000 |
+| API | http://localhost:4000/v1 |
+
+Three jobs are seeded on first boot — one healthy, one that already reached the
+dead-letter queue, and one that times out — with ~15 historical runs behind them.
+Delete them and the stack keeps working; set `SEED_DEMO=false` to skip the seed
+entirely. `SEED_DEMO` is idempotent: restarting the stack never duplicates the
+demo.
+
+### Pointing the dashboard at another API
+
+The API base URL is baked into the dashboard image at build time (Next inlines
+public env), so a different backend is a rebuild:
+
+```bash
+docker compose build --build-arg NEXT_PUBLIC_API_URL=http://your-api:4000 web
+```
+
+### Publishing it publicly
+
+The HTTPS profile is ready, but **authentication does not exist yet** — API keys
+are a v0.3 feature, and until they land the API accepts writes from anyone who can
+reach it. The profile is therefore provided for local end-to-end testing against
+a real domain, not for publishing:
+
+```bash
+ACME_DOMAIN=cronhaus.duckdns.org docker compose --profile tls up
+```
+
+Caddy terminates TLS for the domain and redirects HTTP to HTTPS. Do not point it
+at a real domain you care about until API keys ship; on your own machine, run
+without the profile.
+
+### Development
+
+```bash
+npm install
+npm run build          # build every workspace
+npm run typecheck      # strict, across core/api/web
+npm run test           # includes the Postgres-backed suites when available
+```
+
+The queue guarantees are only real against a real Postgres, so the integration
+suites run when `CRONHAUS_TEST_DATABASE_URL` points at one (CI runs one as a
+service container):
+
+```bash
+docker run -d --name cronhaus-pg -e POSTGRES_PASSWORD=cronhaus \
+  -e POSTGRES_USER=cronhaus -e POSTGRES_DB=cronhaus_test -p 5432:5432 postgres:16-alpine
+CRONHAUS_TEST_DATABASE_URL=postgres://cronhaus:cronhaus@localhost:5432/cronhaus_test \
+  npm run test
+```
+
+## What it guarantees
+
+- **No double-fire.** A firing inserts the run and advances `next_run_at` in one
+  transaction, guarded by the cursor the scheduler read — a restart or a second
+  instance cannot duplicate a fire.
+- **No lost runs.** A run is only owned while its lease is active, so a crashed
+  worker's work is reclaimable the moment the lease lapses.
+- **No silent failures.** Everything a target did is recorded: status, duration, a
+  capped response preview, and an error kind (`timeout`, `dns`, `network`,
+  `http_5xx`, `http_4xx`, `aborted`, `unknown`). Exhausted retries land in a
+  dead-letter queue you can replay with one click.
+- **Replay never mutates.** It inserts a new run, so the audit trail shows both
+  what failed and what was retried.
+
+`GET /v1/templates` returns the three built-in templates (keep-alive pinger,
+job-board alerts, DSA revision reminders) as ready-to-post job payloads.
+
 ## Status
 
-v0.1 (core engine) in progress — see the version checklist in PROJECT_MEMORY.md.
+v0.1 (core engine + operator surface) in progress — see the version checklist in
+PROJECT_MEMORY.md. Numbers in this README are structural claims only; measured
+performance figures arrive with the Stage 5 benchmarks.
 
 ## License
 
