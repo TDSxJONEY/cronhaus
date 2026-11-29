@@ -19,7 +19,20 @@ describe("loadConfig", () => {
       leaseMs: 300000,
       runPreviewBytes: 2048,
       redisUrl: null,
+      appBaseUrl: "http://localhost:4000",
     });
+  });
+
+  it("derives appBaseUrl from the port it was not told about", () => {
+    expect(loadConfig({ ...valid, PORT: "4100" }).appBaseUrl).toBe("http://localhost:4100");
+  });
+
+  it("accepts an explicit appBaseUrl and rejects a non-http one", () => {
+    expect(loadConfig({ ...valid, APP_BASE_URL: "http://app:4000" }).appBaseUrl).toBe(
+      "http://app:4000",
+    );
+    expect(() => loadConfig({ ...valid, APP_BASE_URL: "app:4000" })).toThrow(/APP_BASE_URL/);
+    expect(() => loadConfig({ ...valid, APP_BASE_URL: "ftp://app" })).toThrow(/APP_BASE_URL/);
   });
 
   it("reads explicit values and trims them", () => {

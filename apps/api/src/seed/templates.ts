@@ -7,13 +7,21 @@
  * run today, which is what makes a gallery worth having.
  */
 
+/**
+ * A template's job, as it is stored in the catalogue.
+ *
+ * `targetPath` is a path on this API, not a URL: the catalogue is
+ * deployment-agnostic, and the route that serves it resolves the path against the
+ * API's own base URL. Posting a template's job therefore always yields an absolute
+ * target, which is the only kind a worker can fetch.
+ */
 export interface JobTemplate {
   readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly job: {
     readonly name: string;
-    readonly targetUrl: string;
+    readonly targetPath: string;
     readonly method: "GET" | "POST";
     readonly scheduleType: "cron";
     readonly cronExpression: string;
@@ -33,7 +41,7 @@ export const JOB_TEMPLATES: readonly JobTemplate[] = [
       "Pings your free-tier deployments on a schedule so they do not spin down between visits. Point it at anything with a /health route.",
     job: {
       name: "Keep-alive pinger",
-      targetUrl: "/api/test-sink?status=200",
+      targetPath: "/api/test-sink?status=200",
       method: "GET",
       scheduleType: "cron",
       cronExpression: "*/10 * * * *",
@@ -51,7 +59,7 @@ export const JOB_TEMPLATES: readonly JobTemplate[] = [
       "Polls a job board or RSS feed and posts new matches into a Discord webhook. Replace the target with your own scraper endpoint.",
     job: {
       name: "Job-board alerts",
-      targetUrl: "/api/test-sink?status=200",
+      targetPath: "/api/test-sink?status=200",
       method: "POST",
       scheduleType: "cron",
       cronExpression: "*/30 * * * *",
@@ -69,7 +77,7 @@ export const JOB_TEMPLATES: readonly JobTemplate[] = [
       "A daily nudge to revise a topic, posted to whatever endpoint you like. The schedule is the revision cadence, not the reminder text.",
     job: {
       name: "DSA revision",
-      targetUrl: "/api/test-sink?status=200",
+      targetPath: "/api/test-sink?status=200",
       method: "POST",
       scheduleType: "cron",
       cronExpression: "0 9 * * 1-5",
@@ -84,4 +92,9 @@ export const JOB_TEMPLATES: readonly JobTemplate[] = [
 
 export function findTemplate(id: string): JobTemplate | undefined {
   return JOB_TEMPLATES.find((template) => template.id === id);
+}
+
+/** A template with its target resolved to an absolute URL, ready to be posted. */
+export interface ResolvedJobTemplate extends Omit<JobTemplate, "job"> {
+  readonly job: Omit<JobTemplate["job"], "targetPath"> & { readonly targetUrl: string };
 }

@@ -16,6 +16,15 @@ import type { Pool } from "pg";
 
 export interface SeedOptions {
   readonly now?: Date;
+  /** Base URL used to resolve each job's target path into an absolute URL. */
+  readonly baseUrl?: string;
+}
+
+const DEFAULT_BASE_URL = "http://localhost:4000";
+
+/** A path on this API, resolved to a URL the worker can actually fetch. */
+export function resolveTargetUrl(baseUrl: string, targetPath: string): string {
+  return `${baseUrl.replace(/\/$/, "")}${targetPath}`;
 }
 
 interface SeededJob {
@@ -29,11 +38,18 @@ interface SeededJob {
   readonly enabled: boolean;
 }
 
-/** The three jobs that between them tell the whole product story. */
-export const DEMO_JOBS: readonly SeededJob[] = [
+/**
+ * The three jobs that between them tell the whole product story.
+ *
+ * `targetPath` is a path on this API, not a URL: the worker cannot fetch a
+ * relative path, so the seed resolves each one against the API's own base URL
+ * before storing it. That keeps the demo readable while guaranteeing every stored
+ * target is absolute.
+ */
+const DEMO_JOBS: readonly (Omit<SeededJob, "targetUrl"> & { targetPath: string })[] = [
   {
     name: "Heartbeat — keep the demo alive",
-    targetUrl: "/api/test-sink?status=200",
+    targetPath: "/api/test-sink?status=200",
     method: "GET",
     cronExpression: "* * * * *",
     scheduleType: "cron",
@@ -43,7 +59,7 @@ export const DEMO_JOBS: readonly SeededJob[] = [
   },
   {
     name: "Flaky endpoint — retries, then the DLQ",
-    targetUrl: "/api/test-sink?status=503&failRate=0.5",
+    targetPath: "/api/test-sink?status=503&failRate=0.5",
     method: "POST",
     cronExpression: "*/2 * * * *",
     scheduleType: "cron",
@@ -53,7 +69,7 @@ export const DEMO_JOBS: readonly SeededJob[] = [
   },
   {
     name: "Slow endpoint — the timeout killer",
-    targetUrl: "/api/test-sink?status=200&delayMs=8000",
+    targetPath: "/api/test-sink?status=200&delayMs=8000",
     method: "GET",
     cronExpression: "*/3 * * * *",
     scheduleType: "cron",
@@ -104,6 +120,7 @@ export interface SeedResult {
  */
 export async function seedDemoData(pool: Pool, options: SeedOptions = {}): Promise<SeedResult> {
   const now = options.now ?? new Date();
+  const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
 
   const alreadySeeded = await pool.query<{ count: string }>(
     "select count(*) from jobs where name = any($1::text[])",
@@ -126,7 +143,7 @@ export async function seedDemoData(pool: Pool, options: SeedOptions = {}): Promi
          returning id`,
         [
           job.name,
-          job.targetUrl,
+          resolveTargetUrl(baseUrl, job.targetPath),
           job.method,
           job.scheduleType,
           job.cronExpression,

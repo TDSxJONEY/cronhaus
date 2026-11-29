@@ -42,6 +42,33 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("demo seed", () => {
     expect(jobs.items.every((j) => j.enabled)).toBe(true);
   });
 
+  it("stores absolute target URLs, resolved against the API's own base", async () => {
+    await seedDemoData(pool, { baseUrl: "http://app:4000" });
+    const jobs = await listJobs(pool, { limit: 10, cursor: null });
+
+    // A relative path cannot be fetched: the worker would reject it as not a URL,
+    // so the seed must not write one.
+    for (const job of jobs.items) {
+      expect(job.targetUrl.startsWith("http://app:4000/")).toBe(true);
+    }
+    const names = new Map(jobs.items.map((job) => [job.name, job.targetUrl]));
+    expect(names.get("Heartbeat — keep the demo alive")).toBe(
+      "http://app:4000/api/test-sink?status=200",
+    );
+    expect(names.get("Flaky endpoint — retries, then the DLQ")).toBe(
+      "http://app:4000/api/test-sink?status=503&failRate=0.5",
+    );
+  });
+
+  it("resolves the seed against whatever base the deployment uses", async () => {
+    await seedDemoData(pool, { baseUrl: "http://localhost:4000/" });
+    const jobs = await listJobs(pool, { limit: 10, cursor: null });
+    // A trailing slash must not produce a doubled one.
+    expect(jobs.items.every((job) => job.targetUrl.startsWith("http://localhost:4000/"))).toBe(
+      true,
+    );
+  });
+
   it("writes history that covers every end state", async () => {
     await seedDemoData(pool);
     const page = await listRuns(pool, { jobId: null, state: null, limit: 100, cursor: null });
@@ -70,15 +97,16 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("demo seed", () => {
 
   it("does not duplicate when only some of the jobs already exist", async () => {
     const { createJob } = await import("../db/jobs.js");
-    const { DEMO_JOBS } = await import("../seed/demo.js");
+    const { resolveTargetUrl } = await import("../seed/demo.js");
+    const name = "Heartbeat — keep the demo alive";
     await createJob(pool, {
-      name: DEMO_JOBS[0]!.name,
+      name,
       targetUrl: "https://example.com/mine",
       method: "GET",
       headers: {},
       body: null,
       scheduleType: "cron",
-      cronExpression: DEMO_JOBS[0]!.cronExpression,
+      cronExpression: "* * * * *",
       timezone: "UTC",
       runAt: null,
       timeoutMs: 30_000,
@@ -112,7 +140,8 @@ describe("job templates", () => {
     for (const template of JOB_TEMPLATES) {
       expect(template.job.name).not.toBe("");
       expect(template.job.cronExpression).toMatch(/\S/);
-      expect(template.job.targetUrl.startsWith("/")).toBe(true);
+      // The catalogue stores paths; the route resolves them against the API's base.
+      expect(template.job.targetPath.startsWith("/")).toBe(true);
       expect(template.job.maxAttempts).toBeGreaterThan(0);
       expect(template.job.timeoutMs).toBeGreaterThan(0);
     }

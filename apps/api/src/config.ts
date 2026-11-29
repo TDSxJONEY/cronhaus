@@ -23,6 +23,15 @@ export interface AppConfig {
   readonly runPreviewBytes: number;
   /** Empty string in the environment means "disabled" (v0.1 ships without Redis). */
   readonly redisUrl: string | null;
+  /**
+   * The API's own externally-reachable base URL.
+   *
+   * Anything that stores a target URL — the demo seed, the template catalogue —
+   * must store an absolute one, because a relative path is not a URL the worker can
+   * fetch. Which host that is depends on where the API runs: `localhost:4000` for a
+   * native run, the compose service name inside Docker.
+   */
+  readonly appBaseUrl: string;
 }
 
 export class ConfigError extends Error {
@@ -69,6 +78,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError(`LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}`);
   }
 
+  const port = readInt(env.PORT, "PORT", { min: 1, max: 65535 }, 4000);
+  const appBaseUrl = readString(env.APP_BASE_URL, "APP_BASE_URL", `http://localhost:${port}`);
+  if (!/^https?:\/\//.test(appBaseUrl)) {
+    throw new ConfigError("APP_BASE_URL must be an http(s) URL (it is used to build target URLs)");
+  }
+
   return {
     nodeEnv: readString(env.NODE_ENV, "NODE_ENV", "development"),
     host: readString(env.HOST, "HOST", "0.0.0.0"),
@@ -80,5 +95,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     leaseMs: readInt(env.LEASE_MS, "LEASE_MS", { min: 1000, max: 3600000 }, 300000),
     runPreviewBytes: readInt(env.RUN_PREVIEW_BYTES, "RUN_PREVIEW_BYTES", { min: 0, max: 1048576 }, 2048),
     redisUrl: redisUrl === "" ? null : redisUrl,
+    appBaseUrl,
   };
 }

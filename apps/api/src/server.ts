@@ -49,7 +49,7 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
     ...(options.testSinkRandom === undefined ? {} : { random: options.testSinkRandom }),
   });
 
-  app.register(templatesRoutes, {});
+  app.register(templatesRoutes, { baseUrl: options.config.appBaseUrl });
 
   return app;
 }

@@ -51,7 +51,7 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
   // Seeding happens before the engine starts, so the first scheduler tick already
   // has real jobs to consider rather than racing a half-written demo.
   if (process.env.SEED_DEMO === "true") {
-    const seeded = await seedDemoData(pool);
+    const seeded = await seedDemoData(pool, { baseUrl: config.appBaseUrl });
     server.log.info(
       { ...seeded },
       seeded.skipped ? "demo seed already present" : "demo seed applied",
