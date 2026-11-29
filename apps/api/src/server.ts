@@ -24,12 +24,15 @@ export interface BuildServerOptions {
 }
 
 export function buildServer(options: BuildServerOptions): FastifyInstance {
+  // pino-pretty is a devDependency: production runs structured JSON logs and never
+  // loads it, which is why the missing module could only bite a local dev boot.
+  const logger: FastifyServerOptions["logger"] =
+    options.config.nodeEnv === "production"
+      ? { level: options.config.logLevel }
+      : { level: options.config.logLevel, transport: { target: "pino-pretty", options: { colorize: true } } };
+
   const app = Fastify({
-    logger:
-      options.logger ??
-      (options.config.nodeEnv === "production"
-        ? { level: options.config.logLevel }
-        : { level: options.config.logLevel, transport: { target: "pino-pretty" } }),
+    logger: options.logger ?? logger,
     bodyLimit: 1024 * 1024,
   });
 
