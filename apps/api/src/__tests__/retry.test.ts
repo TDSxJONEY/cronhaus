@@ -186,9 +186,36 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("retry path", () => {
     expect(after.items.find((r) => r.state === "dead")!.attempt).toBe(2);
   });
 
+  it("promotes a retryable failure to final once the attempt budget is spent", async () => {
+    failuresLeft = 99;
+    const job = await createJob(pool, {
+      ...cronJobInput,
+      name: "one shot only",
+      targetUrl: baseUrl,
+      maxAttempts: 1,
+    });
+    await setNextRunAt(pool, job.id, new Date(Date.now() - 1000));
+    const [dueJob] = await selectDueJobs(pool, new Date(), 10);
+    await fireJob(pool, dueJob!, new Date());
+
+    const d = deps();
+    const [run] = await d.claim(1);
+    const loaded = await d.loadJob(run!);
+    const result = await d.execute(loaded, new AbortController().signal);
+    expect(result.outcome).toBe("retryable");
+
+    // The executor calls it retryable, but this is attempt 1 of a 1-attempt job,
+    // so the worker must record it as final.
+    await d.finish(run!, loaded, result);
+
+    const page = await listRuns(pool, { jobId: job.id, state: null, limit: 10, cursor: null });
+    expect(page.items[0]!.state).toBe("dead");
+    expect(await deps().claim(5)).toHaveLength(0);
+  });
+
   it("classifies a timeout as retryable, not final", async () => {
     const slow = createServer((_req, res) => {
-      // Never answers before the job's timeout.
+      // Answers only after the job's timeout has already fired.
       setTimeout(() => res.writeHead(200).end("late"), 1500);
     });
     await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));

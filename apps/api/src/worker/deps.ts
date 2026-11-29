@@ -5,7 +5,7 @@
  */
 
 import type { Pool } from "pg";
-import type { RunRow } from "@cronhaus/core";
+import { shouldRetry, type RunRow } from "@cronhaus/core";
 import { claimRuns, finishRun } from "../db/runs.js";
 import { getJob } from "../db/jobs.js";
 import { executeTarget, type AttemptResult, type ExecuteTargetInput } from "./executor.js";
@@ -61,10 +61,17 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
     },
     async finish(run: RunRow, job: WorkerJob, result: AttemptResult): Promise<void> {
       if (result.outcome === "aborted") return;
+      // The executor reports WHAT the target did; the budget decides whether the
+      // run gets another attempt. A retryable failure on the last allowed attempt
+      // is a final one, or the run would requeue past max_attempts forever.
+      const outcome =
+        result.outcome === "retryable" && !shouldRetry(run.attempt, job.maxAttempts)
+          ? "final"
+          : result.outcome;
       const row = await finishRun(pool, {
         runId: run.id,
         workerId,
-        outcome: result.outcome,
+        outcome,
         finishedAt: new Date(),
         attempt: run.attempt,
         durationMs: result.durationMs,
