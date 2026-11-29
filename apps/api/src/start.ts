@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { migrateDb, resolveMigrationsDir } from "./db/migrate.js";
+import { seedDemoData } from "./seed/demo.js";
 import { buildServer } from "./server.js";
 import { Scheduler, fireJob, selectDueJobs } from "./scheduler/scheduler.js";
 import { Worker, createWorkerId } from "./worker/worker.js";
@@ -44,6 +45,16 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
     server.log.info(
       { migrations: applied.map((m) => m.name) },
       "schema migrations applied",
+    );
+  }
+
+  // Seeding happens before the engine starts, so the first scheduler tick already
+  // has real jobs to consider rather than racing a half-written demo.
+  if (process.env.SEED_DEMO === "true") {
+    const seeded = await seedDemoData(pool);
+    server.log.info(
+      { ...seeded },
+      seeded.skipped ? "demo seed already present" : "demo seed applied",
     );
   }
 

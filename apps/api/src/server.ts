@@ -12,6 +12,7 @@ import type { AppConfig } from "./config.js";
 import { errorHandler, notFoundHandler } from "./http/errors.js";
 import { jobsRoutes } from "./http/routes/jobs.js";
 import { runsRoutes } from "./http/routes/runs.js";
+import { templatesRoutes } from "./http/routes/templates.js";
 import { testSinkRoutes } from "./http/routes/test-sink.js";
 
 export interface BuildServerOptions {
@@ -44,6 +45,8 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
   app.register(testSinkRoutes, {
     ...(options.testSinkRandom === undefined ? {} : { random: options.testSinkRandom }),
   });
+
+  app.register(templatesRoutes, {});
 
   return app;
 }
