@@ -1,0 +1,84 @@
+/**
+ * Production wiring for the worker: claim from Postgres, execute over HTTP,
+ * record the outcome back. Kept apart from the Worker loop itself so the loop
+ * stays testable with fakes.
+ */
+
+import type { Pool } from "pg";
+import type { RunRow } from "@cronhaus/core";
+import { claimRuns, finishRun } from "../db/runs.js";
+import { getJob } from "../db/jobs.js";
+import { executeTarget, type AttemptResult, type ExecuteTargetInput } from "./executor.js";
+import type { WorkerDeps, WorkerJob } from "./worker.js";
+
+export interface WorkerDepsOptions {
+  readonly pool: Pool;
+  /** Identity stamped on every claim — the lease this worker owns. */
+  readonly workerId: string;
+  readonly leaseMs: number;
+  readonly runPreviewBytes: number;
+  readonly log?: (message: string, meta?: Record<string, unknown>) => void;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
+  const { pool, workerId, leaseMs, runPreviewBytes } = options;
+  const log = options.log ?? (() => undefined);
+
+  return {
+    async claim(limit: number): Promise<readonly RunRow[]> {
+      return claimRuns(pool, { workerId, limit, leaseMs });
+    },
+    async loadJob(run: RunRow): Promise<WorkerJob> {
+      const job = await getJob(pool, run.jobId);
+      if (job === null) {
+        throw new Error(`job ${run.jobId} disappeared for run ${run.id}`);
+      }
+      return {
+        run,
+        jobId: job.id,
+        targetUrl: job.targetUrl,
+        method: job.method,
+        headers: job.headers,
+        body: job.body,
+        timeoutMs: job.timeoutMs,
+        backoff: job.backoff,
+        maxAttempts: job.maxAttempts,
+      };
+    },
+    async execute(job: WorkerJob, shutdownSignal: AbortSignal): Promise<AttemptResult> {
+      const input: ExecuteTargetInput = {
+        targetUrl: job.targetUrl,
+        method: job.method,
+        headers: job.headers,
+        body: job.body,
+        timeoutMs: job.timeoutMs,
+        previewBytes: runPreviewBytes,
+        shutdownSignal,
+        ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+      };
+      return executeTarget(input);
+    },
+    async finish(run: RunRow, job: WorkerJob, result: AttemptResult): Promise<void> {
+      if (result.outcome === "aborted") return;
+      const row = await finishRun(pool, {
+        runId: run.id,
+        workerId,
+        outcome: result.outcome,
+        finishedAt: new Date(),
+        attempt: run.attempt,
+        durationMs: result.durationMs,
+        httpStatus: result.httpStatus,
+        responsePreview: result.responsePreview,
+        errorKind: "errorKind" in result ? result.errorKind : null,
+        errorMessage: "errorMessage" in result ? result.errorMessage : null,
+        maxAttempts: job.maxAttempts,
+        backoff: job.backoff,
+      });
+      if (row === null) {
+        // The lease lapsed and someone else reclaimed the run mid-flight.
+        log("finish dropped: lease no longer held", { run: run.id });
+      }
+    },
+  };
+}

@@ -7,13 +7,13 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import type { Pool } from "pg";
 import {
-  CursorError,
   createJob,
   deleteJob,
   getJob,
   listJobs,
   updateJob,
 } from "../../db/jobs.js";
+import { CursorError } from "../../db/cursor.js";
 import { jobCreateSchema, jobUpdateSchema, uuidSchema } from "../schemas.js";
 import { sendApiError } from "../errors.js";
 

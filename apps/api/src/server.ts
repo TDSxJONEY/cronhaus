@@ -11,6 +11,7 @@ import type { Pool } from "pg";
 import type { AppConfig } from "./config.js";
 import { errorHandler, notFoundHandler } from "./http/errors.js";
 import { jobsRoutes } from "./http/routes/jobs.js";
+import { runsRoutes } from "./http/routes/runs.js";
 
 export interface BuildServerOptions {
   readonly config: AppConfig;
@@ -34,6 +35,7 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
   app.get("/v1/health", async () => ({ status: "ok", uptime: process.uptime() }));
 
   app.register(jobsRoutes, { pool: options.pool });
+  app.register(runsRoutes, { pool: options.pool });
 
   return app;
 }

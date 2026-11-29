@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 import { nextRunAt } from "@cronhaus/core";
 import type { BackoffPolicy, HttpMethod, ScheduleType } from "@cronhaus/core";
 import type { JobCreateInput, JobUpdateInput } from "../http/schemas.js";
+import { decodeCursor, encodeCursor } from "./cursor.js";
 
 export interface JobRow {
   id: string;
@@ -165,43 +166,9 @@ export interface ListJobsResult {
 }
 
 /**
- * Opaque keyset cursor. Ids are random uuid v4, so they carry no creation order
- * and cannot be the sort key — `created_at` can, and is stable and unique enough
- * once paired with the id as a tiebreaker.
+ * Keyset pagination, newest first — no offset scan as the table grows.
+ * See db/cursor.ts for why the cursor is not the id.
  */
-export class CursorError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CursorError";
-  }
-}
-
-function encodeCursor(createdAt: Date, id: string): string {
-  return Buffer.from(
-    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
-    "utf8",
-  ).toString("base64url");
-}
-
-function decodeCursor(cursor: string): { createdAt: Date; id: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch {
-    throw new CursorError("cursor is malformed");
-  }
-  const shape = parsed as { createdAt?: unknown; id?: unknown };
-  if (
-    typeof shape.createdAt !== "string" ||
-    typeof shape.id !== "string" ||
-    Number.isNaN(new Date(shape.createdAt).getTime())
-  ) {
-    throw new CursorError("cursor is malformed");
-  }
-  return { createdAt: new Date(shape.createdAt), id: shape.id };
-}
-
-/** Keyset pagination, newest first — no offset scan as the table grows. */
 export async function listJobs(
   pool: Pool,
   options: { limit: number; cursor: string | null },
@@ -217,7 +184,9 @@ export async function listJobs(
   const items = rows.map(toJobRow);
   const last = items[items.length - 1];
   const nextCursor =
-    rows.length === options.limit && last !== undefined ? encodeCursor(last.createdAt, last.id) : null;
+    rows.length === options.limit && last !== undefined
+      ? encodeCursor({ createdAt: last.createdAt, id: last.id })
+      : null;
   return { items, nextCursor };
 }
 

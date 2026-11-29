@@ -12,6 +12,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Pool } from "pg";
@@ -121,6 +122,20 @@ const LEDGER = `
     applied_at timestamptz not null default now()
   )
 `;
+
+/**
+ * Locate the migrations directory without hard-coding a layout.
+ *
+ * The API can be started from the repo root (`npm start -w @cronhaus/api`), from
+ * `apps/api` itself, or from `dist/` after a build — all three see the same
+ * `migrations/` folder at different relative depths.
+ */
+export function resolveMigrationsDir(candidates: readonly string[]): string | null {
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 
 /**
  * Apply every pending migration and return the ones applied this call.
