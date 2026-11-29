@@ -95,6 +95,29 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("scheduler", () => {
       const job = (await getJob(pool, jobId))!;
       expect(await fireJob(pool, { ...job, nextRunAt: null }, new Date())).toBe(false);
     });
+
+    it("fires a job whose cursor was written by Postgres, not by this scheduler", async () => {
+      // A cursor written by `now()` carries microseconds. The scheduler reads it back
+      // as a JavaScript Date, which cannot represent them, so a naive equality guard
+      // matches nothing and the job silently never fires again.
+      const jobId = await makeJob(pool);
+      await pool.query("update jobs set next_run_at = now() - interval '2 minutes' where id = $1", [
+        jobId,
+      ]);
+
+      const stored = await pool.query<{ microseconds: string }>(
+        "select date_part('microseconds', next_run_at) as microseconds from jobs where id = $1",
+        [jobId],
+      );
+      // Proven, not assumed: the stored value really does have sub-millisecond
+      // precision (asked of Postgres, because pg's parser hands back a Date).
+      expect(Number(stored.rows[0]!.microseconds) % 1000).not.toBe(0);
+
+      const job = (await getJob(pool, jobId))!;
+      expect(await fireJob(pool, job, new Date())).toBe(true);
+      const runs = await listRuns(pool, { jobId, state: null, limit: 10, cursor: null });
+      expect(runs.items).toHaveLength(1);
+    });
   });
 
   describe("selectDueJobs", () => {

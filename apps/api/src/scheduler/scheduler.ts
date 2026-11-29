@@ -140,6 +140,11 @@ export function nextCursorFor(job: JobRow, now: Date): Date | null {
  * Insert the run and advance the cursor in ONE transaction, both guarded by the
  * cursor this scheduler read. If another writer advanced it first, the insert's
  * guard matches nothing and the whole transaction rolls back.
+ *
+ * The guard is evaluated at millisecond precision on both sides. The cursor is
+ * read back as a JavaScript Date, which cannot represent the microseconds Postgres
+ * stores, so comparing it directly would never match a cursor written by anything
+ * other than this scheduler — and the job would silently never fire again.
  */
 export async function fireJob(pool: Pool, job: JobRow, now: Date): Promise<boolean> {
   const expectedCursor = job.nextRunAt;
@@ -154,7 +159,8 @@ export async function fireJob(pool: Pool, job: JobRow, now: Date): Promise<boole
       `insert into runs (job_id, state, scheduled_for, request_snapshot)
        select id, 'pending', $2, $3
          from jobs
-        where id = $1 and next_run_at = $4
+        where id = $1
+          and date_trunc('milliseconds', next_run_at) = date_trunc('milliseconds', $4::timestamptz)
        returning id`,
       [job.id, now, JSON.stringify(snapshotFor(job)), expectedCursor],
     );
@@ -169,7 +175,8 @@ export async function fireJob(pool: Pool, job: JobRow, now: Date): Promise<boole
               enabled = $3,
               version = version + 1,
               updated_at = now()
-        where id = $1 and next_run_at = $4`,
+        where id = $1
+          and date_trunc('milliseconds', next_run_at) = date_trunc('milliseconds', $4::timestamptz)`,
       [job.id, nextCursorFor(job, now), !consumed, expectedCursor],
     );
     if (advance.rowCount === 0) {
