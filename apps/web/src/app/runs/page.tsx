@@ -1,0 +1,196 @@
+import Link from "next/link";
+import { createApi } from "../../lib/api.js";
+import {
+  attemptLabel,
+  errorLabel,
+  formatDuration,
+  formatRelative,
+  formatTimestamp,
+  runStateMeta,
+} from "../../lib/format.js";
+import { hasActiveFilters, parseRunFilters, toSearchParams } from "../../lib/filters.js";
+
+/**
+ * Global run log — the operator's search surface.
+ *
+ * Filters live in the URL so a filtered view is linkable and survives a reload,
+ * which is what makes "show me what failed for this job" something you can send a
+ * colleague rather than reproduce by hand.
+ */
+export const dynamic = "force-dynamic";
+
+const TONE_CLASS: Record<string, string> = {
+  pending: "text-ink-muted border-hairline-strong",
+  running: "text-warn border-warn/30",
+  succeeded: "text-ok border-ok/30",
+  dead: "text-bad border-bad/30",
+};
+
+export default async function RunsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const filters = parseRunFilters(params);
+  const api = createApi();
+
+  const [jobs, page] = await Promise.all([
+    api.listJobs(),
+    api.listRuns({
+      ...(filters.jobId === null ? {} : { jobId: filters.jobId }),
+      ...(filters.state === null ? {} : { state: filters.state }),
+      ...(filters.cursor === null ? {} : { cursor: filters.cursor }),
+    }),
+  ]);
+
+  const jobNames = new Map(jobs.items.map((job) => [job.id, job]));
+  const baseQuery = toSearchParams({ ...filters, cursor: null });
+
+  return (
+    <section className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Runs</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Every attempt, newest first. Retries climb the attempt counter on the same
+          run rather than appending rows.
+        </p>
+      </div>
+
+      <form className="flex flex-wrap items-end gap-3" action="/runs" method="get">
+        <div className="space-y-1">
+          <label htmlFor="jobId" className="block text-xs uppercase tracking-wide text-ink-muted">
+            Job
+          </label>
+          <select
+            id="jobId"
+            name="jobId"
+            defaultValue={filters.jobId ?? ""}
+            className="rounded-md border border-hairline-strong bg-panel px-3 py-2 text-sm text-ink"
+          >
+            <option value="">All jobs</option>
+            {jobs.items.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="state" className="block text-xs uppercase tracking-wide text-ink-muted">
+            State
+          </label>
+          <select
+            id="state"
+            name="state"
+            defaultValue={filters.state ?? ""}
+            className="rounded-md border border-hairline-strong bg-panel px-3 py-2 text-sm text-ink"
+          >
+            <option value="">Any state</option>
+            {(["pending", "running", "succeeded", "dead"] as const).map((state) => (
+              <option key={state} value={state}>
+                {state}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="submit"
+          className="rounded-md border border-hairline-strong px-3 py-2 text-sm text-ink hover:border-accent hover:text-accent"
+        >
+          Apply
+        </button>
+        {hasActiveFilters(filters) ? (
+          <Link href="/runs" className="px-2 py-2 text-sm text-ink-muted hover:text-ink">
+            Clear
+          </Link>
+        ) : null}
+      </form>
+
+      {page.items.length === 0 ? (
+        <p className="rounded-lg border border-hairline bg-panel p-6 text-sm text-ink-muted">
+          No runs match these filters.
+        </p>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-hairline bg-panel">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-ink-muted">
+                <th className="px-4 py-2 font-medium">Job</th>
+                <th className="px-4 py-2 font-medium">State</th>
+                <th className="px-4 py-2 font-medium">Attempt</th>
+                <th className="px-4 py-2 font-medium">HTTP</th>
+                <th className="px-4 py-2 font-medium">Duration</th>
+                <th className="px-4 py-2 font-medium">Error</th>
+                <th className="px-4 py-2 font-medium">Scheduled</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.items.map((run) => {
+                const job = jobNames.get(run.jobId);
+                return (
+                  <tr key={run.id} className="row-36 border-b border-hairline last:border-0">
+                    <td className="px-4">
+                      {job === undefined ? (
+                        <span className="font-mono text-xs text-ink-muted">deleted</span>
+                      ) : (
+                        <Link href={`/jobs/${run.jobId}`} className="hover:text-accent">
+                          {job.name}
+                        </Link>
+                      )}
+                    </td>
+                    <td className="px-4">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-mono text-xs ${TONE_CLASS[run.state]}`}
+                      >
+                        {runStateMeta(run.state).label}
+                      </span>
+                    </td>
+                    <td className="px-4 font-mono text-xs text-ink-muted">
+                      {job === undefined ? run.attempt : attemptLabel(run.attempt, job.maxAttempts)}
+                    </td>
+                    <td className="px-4 font-mono text-xs text-ink-muted">{run.httpStatus ?? "—"}</td>
+                    <td className="px-4 font-mono text-xs text-ink-muted">
+                      {formatDuration(run.durationMs)}
+                    </td>
+                    <td className="px-4 text-xs">
+                      {run.errorKind === null ? (
+                        <span className="text-ink-muted">—</span>
+                      ) : (
+                        <span className="text-bad">{errorLabel(run.errorKind)}</span>
+                      )}
+                    </td>
+                    <td className="px-4 font-mono text-xs text-ink-muted">
+                      {formatTimestamp(run.scheduledFor)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between text-xs text-ink-muted">
+        <span>
+          {page.items.length} run{page.items.length === 1 ? "" : "s"}
+          {filters.state === null ? "" : ` · state=${filters.state}`}
+        </span>
+        {page.nextCursor === null ? (
+          <span>end of log</span>
+        ) : (
+          <Link
+            href={`/runs?${toSearchParams({ ...filters, cursor: page.nextCursor }).toString()}`}
+            className="hover:text-ink"
+          >
+            Older runs →
+          </Link>
+        )}
+      </div>
+      <p className="text-xs text-ink-muted">
+        Read at {formatTimestamp(new Date().toISOString())} · next due{" "}
+        {formatRelative(jobs.items[0]?.nextRunAt ?? null)}
+      </p>
+    </section>
+  );
+}
