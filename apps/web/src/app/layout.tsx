@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { CommandPalette } from "./command-palette";
 
 export const metadata: Metadata = {
   title: "Cronhaus",
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <a className="hover:text-ink" href="/dead-letter">
                 Dead letter
               </a>
+              <CommandPalette />
             </nav>
           </header>
           <main className="flex-1 py-8">{children}</main>
