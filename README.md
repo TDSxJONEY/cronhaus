@@ -122,6 +122,28 @@ A second run on a busier machine produced roughly a quarter of the health
 throughput; the drain rate varied similarly. Variance that large is the reason
 these are reported as a shape rather than a spec.
 
+## How it compares
+
+| Tool | Type | Scheduling | Inbound webhooks | Durable retries + DLQ | Lease crash recovery | Web UI | 1-command stack | License | RAM |
+|---|---|---|---|---|---|---|---|---|---|
+| Linux crontab | minimal | ✅ cron | ❌ | ❌ | ❌ | ❌ | OS-native | GPL | ~0 |
+| cron-job.org | SaaS cron | ✅ | ❌ | partial | ❌ | partial | n/a (SaaS) | proprietary | n/a |
+| TickHook | scheduler | ✅ cron/interval | ✅ | ❌ | ❌ | minimal | ✅ | source-available | ~100 MB |
+| n8n | workflow builder | ✅ trigger nodes | ✅ nodes | ✅ error workflow | partial | ✅ full | ⚠️ heavy (DB+Redis) | fair-code (SUL) | ~1–2 GB |
+| Activepieces | workflow builder | ✅ trigger nodes | ✅ nodes | ✅ | partial | ✅ full | ⚠️ medium | MIT | ~0.6–1 GB |
+| Svix | webhook gateway | ❌ | ✅ (inbound mgmt) | ✅ | partial | ✅ | ⚠️ service | OSS + paid cloud | ~200 MB |
+| Hookdeck Outpost | webhook gateway | ❌ | ✅ | ✅ | partial | ✅ | medium | OSS + paid cloud | ~300 MB |
+| Temporal / Airflow | workflow engines | ✅ | ✅ | ✅ | ✅ | ✅ heavy | ❌ | MIT/Apache | GB-scale |
+| **Cronhaus** | **scheduled-job + webhook runner** | ✅ **cron/one-off** | ✅ **unified queue** | ✅ **backoff+jitter, DLQ+replay** | ✅ **lease reclaim** | ✅ **operator UI** | ✅ **one compose** | **MIT** | **~0.4 GB target** |
+
+*Approximate comparison, drawn from the tools' own docs. Cronhaus's RAM figure is
+a design target measured in Stage 5; the rest are as reported by each project.*
+
+Where Cronhaus deliberately does **not** compete: no drag-and-drop canvas, no
+400-connector registry, no multi-user workspaces. The integration model is "an
+HTTP call with headers and a JSON body", which is a boundary rather than a gap —
+it is what keeps the trust surface small and the composability total.
+
 ## License
 
 MIT
