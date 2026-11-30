@@ -35,6 +35,8 @@ export interface JobRow {
   rateLimitPerSecond: number | null;
   /** The secret URL segment for inbound webhooks. Null for every other job. */
   webhookToken: string | null;
+  /** Where to POST a failure alert. Null means no alert (ADR-016). */
+  alertWebhookUrl: string | null;
 }
 
 interface RawJobRow {
@@ -59,6 +61,7 @@ interface RawJobRow {
   updated_at: Date;
   rate_limit_per_second: string | number | null;
   webhook_token: string | null;
+  alert_webhook_url: string | null;
 }
 
 export function toJobRow(row: RawJobRow): JobRow {
@@ -81,6 +84,7 @@ export function toJobRow(row: RawJobRow): JobRow {
     concurrencyLimit: row.concurrency_limit,
     rateLimitPerSecond: row.rate_limit_per_second === null ? null : Number(row.rate_limit_per_second),
     webhookToken: row.webhook_token,
+    alertWebhookUrl: row.alert_webhook_url,
     version: row.version,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
@@ -128,6 +132,7 @@ const INSERT_COLUMNS = [
   "concurrency_limit",
   "rate_limit_per_second",
   "webhook_token",
+  "alert_webhook_url",
 ] as const;
 
 export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobRow> {
@@ -164,6 +169,7 @@ export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobR
     input.concurrencyLimit,
     input.rateLimitPerSecond ?? null,
     webhookToken,
+    input.alertWebhookUrl ?? null,
   ];
   const placeholders = values.map((_, index) => `$${index + 1}`).join(", ");
   const { rows } = await pool.query<RawJobRow>(
@@ -225,6 +231,7 @@ const UPDATE_COLUMNS: Record<keyof Omit<JobUpdateInput, "id">, string> = {
   concurrencyLimit: "concurrency_limit",
   enabled: "enabled",
   rateLimitPerSecond: "rate_limit_per_second",
+  alertWebhookUrl: "alert_webhook_url",
 };
 
 const JSON_COLUMNS = new Set(["headers", "backoff"]);

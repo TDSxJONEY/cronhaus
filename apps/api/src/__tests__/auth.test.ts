@@ -1,4 +1,4 @@
-/**
+﻿/**
  * API keys and the auth hook.
  *
  * What matters here is the contract, not the plumbing: auth is off until a key

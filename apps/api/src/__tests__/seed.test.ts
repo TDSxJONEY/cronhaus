@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Seed tests run against a real Postgres because the guarantee asserted is a
  * transactional one: either the whole story lands, or none of it does.
  */
@@ -114,7 +114,7 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("demo seed", () => {
       backoff: { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" },
       concurrencyLimit: 1,
       enabled: true,
-      rateLimitPerSecond: null,
+      rateLimitPerSecond: null,      alertWebhookUrl: null,
     });
 
     // A job with a demo name already exists, so the seed must not touch anything:

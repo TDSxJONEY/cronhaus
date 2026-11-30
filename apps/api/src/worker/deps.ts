@@ -57,6 +57,13 @@ export interface WorkerDepsOptions {
   readonly rateLimiter?: RateLimiter;
   readonly log?: (message: string, meta?: Record<string, unknown>) => void;
   readonly fetchImpl?: typeof fetch;
+  /** Opt-in failure alerts (ADR-016). When absent, no alert is ever sent. */
+  readonly alerter?: (input: { run: RunRow; job: import("../db/jobs.js").JobRow }) => Promise<void>;
+}
+
+/** Re-read the job row for a run, for the paths that need more than the request. */
+async function jobRowFor(pool: Pool, jobId: string): Promise<JobRow | null> {
+  return getJob(pool, jobId);
 }
 
 export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
@@ -216,6 +223,19 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
       if (row === null) {
         // The lease lapsed and someone else reclaimed the run mid-flight.
         log("finish dropped: lease no longer held", { run: run.id });
+        return;
+      }
+
+      // Alert after the write-back, on the row that was actually recorded. A run
+      // that reached the dead-letter queue is the one signal worth interrupting
+      // someone for (ADR-016).
+      if (row.state === "dead") {
+        const jobRow = await jobRowFor(pool, job.jobId).catch(() => null);
+        if (jobRow !== null) {
+          await options.alerter?.({ run: row, job: jobRow }).catch((error: unknown) => {
+            log("alert dispatch threw", { run: run.id, err: String(error) });
+          });
+        }
       }
     },
   };

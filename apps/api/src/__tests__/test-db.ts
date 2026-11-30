@@ -52,7 +52,7 @@ export const cronJobInput = {
   backoff: { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" as const },
   concurrencyLimit: 1,
   enabled: true,
-  rateLimitPerSecond: null,
+  rateLimitPerSecond: null,  alertWebhookUrl: null,
 };
 
 export async function makeJob(pool: Pool): Promise<string> {

@@ -40,6 +40,8 @@ export interface AppConfig {
    * contract for a self-hosted instance on a laptop.
    */
   readonly apiKeys: readonly string[];
+  /** Instance-level default for failure alerts when a job carries no URL of its own. */
+  readonly alertWebhookUrl: string | null;
 }
 
 export class ConfigError extends Error {
@@ -97,6 +99,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     .map((key) => key.trim())
     .filter((key) => key !== "");
 
+  const alertWebhookUrl = env.ALERT_WEBHOOK_URL?.trim() ?? "";
+
   return {
     nodeEnv: readString(env.NODE_ENV, "NODE_ENV", "development"),
     host: readString(env.HOST, "HOST", "0.0.0.0"),
@@ -110,5 +114,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     redisUrl: redisUrl === "" ? null : redisUrl,
     appBaseUrl,
     apiKeys,
+    alertWebhookUrl: alertWebhookUrl === "" ? null : alertWebhookUrl,
   };
 }

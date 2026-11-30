@@ -53,6 +53,11 @@ const jobFields = {
   concurrencyLimit: z.int().min(1).max(50),
   /** Null and absent both mean "no limit", which is the default for every job. */
   rateLimitPerSecond: z.number().min(0.000001).max(10_000).nullable().optional(),
+  /**
+   * Where to POST a failure alert. Optional, and off unless set: an alert the
+   * operator did not ask for is noise, not a feature (ADR-016).
+   */
+  alertWebhookUrl: z.url({ protocol: /^https?:$/ }).max(2048).nullable().optional(),
   enabled: z.boolean(),
 };
 
@@ -74,6 +79,7 @@ const createDefaults = {
   timeoutMs: z.int().min(100).max(600_000).default(30_000),
   maxAttempts: z.int().min(1).max(20).default(5),
   rateLimitPerSecond: z.number().min(0.000001).max(10_000).nullish().default(null),
+  alertWebhookUrl: z.url({ protocol: /^https?:$/ }).max(2048).nullish().default(null),
   backoff: z
     .object({
       baseMs: z.int().min(1000).max(60_000),

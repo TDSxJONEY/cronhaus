@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+﻿import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPool } from "../db/pool.js";
 import { migrateDb } from "../db/migrate.js";
@@ -27,7 +27,7 @@ const cronJob = {
   backoff: { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" as const },
   concurrencyLimit: 1,
   enabled: true,
-  rateLimitPerSecond: null,
+  rateLimitPerSecond: null,  alertWebhookUrl: null,
 };
 
 describe.skipIf(!TEST_DATABASE_URL)("job repository and CRUD routes", () => {

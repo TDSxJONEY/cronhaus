@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The rate limit as a worker experiences it.
  *
  * Everything else in this suite tests the limiter or the worker separately; this
@@ -68,7 +68,7 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("worker rate limiting",
       targetUrl: baseUrl,
       // One call every five seconds, burst of one: the second attempt cannot
       // proceed, and the wait is short enough to be worth recording as retryable.
-      rateLimitPerSecond: 0.2,
+      rateLimitPerSecond: 0.2,      alertWebhookUrl: null,
       maxAttempts: 5,
     });
 
@@ -113,7 +113,7 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("worker rate limiting",
       ...cronJobInput,
       name: "unpaced",
       targetUrl: baseUrl,
-      rateLimitPerSecond: null,
+      rateLimitPerSecond: null,      alertWebhookUrl: null,
     });
     await enqueueRun(pool, {
       jobId: job.id,
@@ -140,7 +140,7 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("worker rate limiting",
       timeoutMs: 1000,
       // One call per hour against a one-second timeout: waiting is pointless, so the
       // attempt must fail now rather than hold a worker for an hour.
-      rateLimitPerSecond: 1 / 3600,
+      rateLimitPerSecond: 1 / 3600,      alertWebhookUrl: null,
       maxAttempts: 2,
     });
 
@@ -178,13 +178,13 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("worker rate limiting",
       ...cronJobInput,
       name: "paced one",
       targetUrl: baseUrl,
-      rateLimitPerSecond: 1 / 60,
+      rateLimitPerSecond: 1 / 60,      alertWebhookUrl: null,
     });
     const second = await createJob(pool, {
       ...cronJobInput,
       name: "paced two",
       targetUrl: baseUrl,
-      rateLimitPerSecond: 1 / 60,
+      rateLimitPerSecond: 1 / 60,      alertWebhookUrl: null,
     });
     for (const job of [first, second]) {
       await enqueueRun(pool, {

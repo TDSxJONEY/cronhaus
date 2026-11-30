@@ -19,6 +19,7 @@ import { Worker, createWorkerId } from "./worker/worker.js";
 import { createWorkerDeps } from "./worker/deps.js";
 import { createRateLimiter } from "./rate-limit/redis.js";
 import { createApiKey } from "./auth/keys.js";
+import { alertOnRun } from "./alerts/dispatcher.js";
 import type { AppConfig } from "./config.js";
 
 /** How long a draining shutdown waits for in-flight executions. */
@@ -99,6 +100,16 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
       runPreviewBytes: config.runPreviewBytes,
       rateLimiter,
       log: (message, meta) => server.log.info({ ...meta, scope: "worker" }, message),
+      alerter: async (input) => {
+        await alertOnRun(
+          {
+            pool,
+            defaultUrl: config.alertWebhookUrl,
+            log: (message, meta) => server.log.info({ ...meta, scope: "alerts" }, message),
+          },
+          input,
+        );
+      },
     }),
   );
 

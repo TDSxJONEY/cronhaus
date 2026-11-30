@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Scheduler tests. The no-double-fire guarantee is the one property in this
  * system that cannot be verified by reading the code, so it is driven directly:
  * the same job fired twice from two racing cursors must produce exactly one run.
