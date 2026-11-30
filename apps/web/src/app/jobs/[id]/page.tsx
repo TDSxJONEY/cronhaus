@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createApi } from "../../../lib/api.js";
+import { RunNowButton } from "../../components.js";
 import {
   attemptLabel,
   errorLabel,
@@ -54,6 +55,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             {job.method} {truncateTarget(job.targetUrl, 64)}
           </p>
         </div>
+        <RunNowButton jobId={job.id} />
         <span
           className={`rounded-full border px-3 py-1 font-mono text-xs ${TONE_CLASS[job.enabled ? "running" : "pending"]}`}
         >

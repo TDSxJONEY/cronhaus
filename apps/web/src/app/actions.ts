@@ -52,6 +52,28 @@ export async function createJobAction(input: JobCreateInput): Promise<CreateJobR
   }
 }
 
+/**
+ * Start a job's run immediately, outside its schedule.
+ *
+ * No idempotency key, because this is a deliberate action by a person rather than
+ * a client retry — a double-click should run twice, not be swallowed. The API
+ * accepts an `Idempotency-Key` for callers that DO need the guarantee.
+ */
+export async function runJobNow(jobId: string): Promise<ActionResult> {
+  try {
+    const run = await createApi().runJobNow(jobId);
+    return { ok: true, message: `Run started (${run.id.slice(0, 8)}).` };
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { ok: false, message: error.message };
+    }
+    if (error instanceof ApiUnreachableError) {
+      return { ok: false, message: "The Cronhaus API is not reachable." };
+    }
+    return { ok: false, message: "Could not start the run." };
+  }
+}
+
 export async function replayDeadRun(runId: string): Promise<ActionResult> {
   try {
     const run = await createApi().replayRun(runId);

@@ -13,6 +13,7 @@ import {
   listJobs,
   updateJob,
 } from "../../db/jobs.js";
+import { IDEMPOTENCY_HEADER, runNow } from "../../db/run-now.js";
 import { CursorError } from "../../db/cursor.js";
 import { jobCreateSchema, jobUpdateSchema, uuidSchema } from "../schemas.js";
 import { sendApiError } from "../errors.js";
@@ -78,5 +79,34 @@ export const jobsRoutes: FastifyPluginAsync<JobsRoutesOptions> = async (app, opt
       return;
     }
     reply.code(204).send();
+  });
+
+  /**
+   * Run now, bypassing the schedule.
+   *
+   * `Idempotency-Key` is what makes this safe to retry: the same key inside 24h
+   * returns the run the first attempt created instead of starting a second one,
+   * which is the difference between a client that retries and a job that ran twice.
+   */
+  app.post<{ Params: { id: string } }>("/v1/jobs/:id/run", async (request, reply) => {
+    const id = uuidSchema.parse(request.params.id);
+    const job = await getJob(pool, id);
+    if (job === null) {
+      sendApiError(reply, 404, "not_found", `job ${id} not found`);
+      return;
+    }
+
+    const header = request.headers[IDEMPOTENCY_HEADER];
+    const bodyKey =
+      typeof request.body === "object" && request.body !== null
+        ? (request.body as { idempotencyKey?: unknown }).idempotencyKey
+        : undefined;
+    const key = typeof header === "string" ? header : typeof bodyKey === "string" ? bodyKey : null;
+
+    const result = await runNow(pool, { jobId: id, key, job });
+    reply.code(result.deduped ? 200 : 202).send({
+      run: result.run,
+      deduped: result.deduped,
+    });
   });
 };

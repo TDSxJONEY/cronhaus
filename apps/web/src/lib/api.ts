@@ -112,6 +112,8 @@ export interface CronhausApi {
   deleteJob(id: string): Promise<void>;
   listRuns(filter?: { jobId?: string; state?: Run["state"]; cursor?: string | null }): Promise<Page<Run>>;
   replayRun(id: string): Promise<Run>;
+  /** Start a run now, outside the schedule. */
+  runJobNow(id: string, idempotencyKey?: string): Promise<Run>;
 }
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
@@ -213,6 +215,14 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
     },
     async replayRun(id) {
       const body = await request<{ run: Run }>(`/v1/runs/${id}/replay`, { method: "POST" });
+      return body.run;
+    },
+    async runJobNow(id, idempotencyKey) {
+      const body = await request<{ run: Run; deduped: boolean }>(`/v1/jobs/${id}/run`, {
+        method: "POST",
+        body: JSON.stringify({}),
+        headers: idempotencyKey === undefined ? {} : { "idempotency-key": idempotencyKey },
+      });
       return body.run;
     },
   };
