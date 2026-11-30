@@ -36,6 +36,9 @@ services:
       # template catalogue build absolute target URLs from it, and only this
       # container can resolve the service name.
       APP_BASE_URL: http://app:4000
+      # Shared rate limiting. Empty means the app uses in-process buckets, which
+      # is the whole degraded mode: no Redis, same correctness, per-process pacing.
+      REDIS_URL: ${REDIS_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,6 +89,24 @@ services:
     depends_on:
       - web
       - app
+
+# Optional Redis: when it is running, rate limiting is shared across every API
+  # process rather than held in each one. It is an optimisation, not a dependency
+  # (ADR-004) — the app degrades to in-process buckets if Redis is absent or
+  # unreachable, which is why it lives behind its own profile.
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # No persistence: a limiter that forgets its bucket on restart should fail open
+    # (one extra burst) rather than fail closed (refusing work it may do).
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "6379:6379"
 
 volumes:
   postgres-data:
