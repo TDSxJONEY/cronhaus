@@ -17,6 +17,7 @@ import { buildServer } from "./server.js";
 import { Scheduler, fireJob, selectDueJobs } from "./scheduler/scheduler.js";
 import { Worker, createWorkerId } from "./worker/worker.js";
 import { createWorkerDeps } from "./worker/deps.js";
+import { createRateLimiter } from "./rate-limit/redis.js";
 import type { AppConfig } from "./config.js";
 
 /** How long a draining shutdown waits for in-flight executions. */
@@ -69,6 +70,12 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
     { tickMs: config.schedulerTickMs },
   );
 
+  // Built before the engine starts: a limiter that cannot reach Redis falls back to
+  // in-process buckets, which is the degraded mode ADR-004 asks for rather than a
+  // reason to refuse to boot.
+  const rateLimiter = await createRateLimiter(config.redisUrl);
+  server.log.info({ mode: rateLimiter.mode }, "rate limiter ready");
+
   const worker = new Worker(
     { id: createWorkerId(), concurrency: config.workerConcurrency },
     createWorkerDeps({
@@ -76,6 +83,7 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
       workerId: createWorkerId(),
       leaseMs: config.leaseMs,
       runPreviewBytes: config.runPreviewBytes,
+      rateLimiter,
       log: (message, meta) => server.log.info({ ...meta, scope: "worker" }, message),
     }),
   );
@@ -93,6 +101,7 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
     console.log(`${signal} received: draining`);
     scheduler.stop();
     await worker.stop(DRAIN_TIMEOUT_MS);
+    await rateLimiter.close().catch(() => undefined);
     await server.close();
     await pool.end();
     console.log("shutdown complete");

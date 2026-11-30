@@ -22,13 +22,21 @@ export interface WorkerJob {
   readonly timeoutMs: number;
   readonly backoff: BackoffPolicy;
   readonly maxAttempts: number;
+  /** Requests per second this job may make. Null means unpaced. */
+  readonly rateLimitPerSecond: number | null;
 }
 
 export interface WorkerDeps {
   /** Claim up to `limit` runs; empty means "nothing due right now". */
   readonly claim: (limit: number) => Promise<readonly RunRow[]>;
-  /** Everything a run needs to be executed — read right after the claim. */
+  /** Everything a run needs to be executed - read right after the claim. */
   readonly loadJob: (run: RunRow) => Promise<WorkerJob>;
+  /**
+   * Take a rate-limit token for the job, or explain why the attempt cannot run.
+   * Returns null when the attempt may proceed. Optional: a deployment without
+   * pacing simply does not provide it.
+   */
+  readonly acquireToken?: (job: WorkerJob) => Promise<AttemptResult | null>;
   readonly execute: (job: WorkerJob, shutdownSignal: AbortSignal) => Promise<AttemptResult>;
   readonly finish: (run: RunRow, job: WorkerJob, result: AttemptResult) => Promise<void>;
   readonly log?: (message: string, meta?: Record<string, unknown>) => void;

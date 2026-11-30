@@ -114,6 +114,7 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("demo seed", () => {
       backoff: { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" },
       concurrencyLimit: 1,
       enabled: true,
+      rateLimitPerSecond: null,
     });
 
     // A job with a demo name already exists, so the seed must not touch anything:

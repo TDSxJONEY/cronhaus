@@ -27,6 +27,7 @@ const cronJob = {
   backoff: { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" as const },
   concurrencyLimit: 1,
   enabled: true,
+  rateLimitPerSecond: null,
 };
 
 describe.skipIf(!TEST_DATABASE_URL)("job repository and CRUD routes", () => {

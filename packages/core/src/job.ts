@@ -41,6 +41,8 @@ export interface JobConfig {
   backoff: BackoffPolicy;
   concurrencyLimit: number;
   enabled: boolean;
+  /** Requests per second this job may make. Null means unpaced. */
+  rateLimitPerSecond: number | null;
 }
 
 export interface RunRow {

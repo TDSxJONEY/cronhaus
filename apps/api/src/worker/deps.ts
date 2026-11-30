@@ -14,6 +14,8 @@ import {
   type AttemptResult,
   type ExecuteTargetInput,
 } from "./executor.js";
+import { waitForTokens } from "@cronhaus/core";
+import type { RateLimiter } from "../rate-limit/limiter.js";
 import type { WorkerDeps, WorkerJob } from "./worker.js";
 
 export interface WorkerDepsOptions {
@@ -22,6 +24,8 @@ export interface WorkerDepsOptions {
   readonly workerId: string;
   readonly leaseMs: number;
   readonly runPreviewBytes: number;
+  /** When omitted, no pacing is applied: rate limiting is opt-in per job. */
+  readonly rateLimiter?: RateLimiter;
   readonly log?: (message: string, meta?: Record<string, unknown>) => void;
   readonly fetchImpl?: typeof fetch;
 }
@@ -49,6 +53,57 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
         timeoutMs: job.timeoutMs,
         backoff: job.backoff,
         maxAttempts: job.maxAttempts,
+        rateLimitPerSecond: job.rateLimitPerSecond,
+      };
+    },
+
+    /**
+     * Take one token from the job's bucket, or explain why this attempt cannot run.
+     *
+     * Returns null when the attempt may proceed. Otherwise the run is recorded as a
+     * throttle failure: retryable, so it goes back to the queue and tries again once
+     * the bucket has refilled, rather than burning attempts against a pacing rule
+     * the operator set deliberately.
+     */
+    async acquireToken(job: WorkerJob): Promise<AttemptResult | null> {
+      const limiter = options.rateLimiter;
+      const rate = job.rateLimitPerSecond;
+      if (limiter === undefined || rate === null || rate === undefined) return null;
+
+      const now = Date.now();
+      const config = { refillPerSecond: rate, capacity: 1 };
+      const decision = await limiter.tryConsume(job.jobId, config, now);
+      if (decision.allowed) return null;
+
+      // A wait longer than the job's own timeout cannot be waited out inside it,
+      // and an infinite one can never be waited out at all. Both are a failed
+      // attempt rather than a held worker.
+      const wait = waitForTokens(config, { tokens: 0, refilledAt: now }, now);
+      if (wait > job.timeoutMs) {
+        log("job throttled: the wait exceeds the job's timeout", {
+          run: job.run.id,
+          waitMs: Number.isFinite(wait) ? wait : null,
+          timeoutMs: job.timeoutMs,
+        });
+        return {
+          outcome: "final",
+          httpStatus: null,
+          durationMs: 0,
+          responsePreview: null,
+          errorKind: "timeout",
+          errorMessage: Number.isFinite(wait)
+            ? `rate limit allows one call every ${Math.round(wait)}ms, beyond the ${job.timeoutMs}ms timeout`
+            : `rate limit allows one call every ${Math.round(1000 / rate)}ms, beyond the ${job.timeoutMs}ms timeout`,
+        };
+      }
+
+      return {
+        outcome: "retryable",
+        httpStatus: null,
+        durationMs: 0,
+        responsePreview: null,
+        errorKind: "timeout",
+        errorMessage: `throttled by the job's rate limit; next call allowed in ${decision.retryAfterMs}ms`,
       };
     },
     async execute(job: WorkerJob, shutdownSignal: AbortSignal): Promise<AttemptResult> {
@@ -64,6 +119,14 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
       };
 
       try {
+        // Pacing happens before the request, not around it: the bucket decides
+        // whether this attempt may call the target at all. Waiting is bounded by the
+        // job's own timeout, so a bucket slower than the timeout fails fast rather
+        // than holding a worker for longer than the request itself is allowed.
+        const pace = (await this.acquireToken?.(job)) ?? null;
+        if (pace !== null) {
+          return pace;
+        }
         return await executeTarget(input);
       } catch (error) {
         // An executor throw used to escape this method, reject the worker's

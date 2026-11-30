@@ -31,6 +31,7 @@ export interface JobRow {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  rateLimitPerSecond: number | null;
 }
 
 interface RawJobRow {
@@ -53,6 +54,7 @@ interface RawJobRow {
   version: number;
   created_at: Date;
   updated_at: Date;
+  rate_limit_per_second: string | number | null;
 }
 
 export function toJobRow(row: RawJobRow): JobRow {
@@ -73,6 +75,7 @@ export function toJobRow(row: RawJobRow): JobRow {
     maxAttempts: row.max_attempts,
     backoff: row.backoff,
     concurrencyLimit: row.concurrency_limit,
+    rateLimitPerSecond: row.rate_limit_per_second === null ? null : Number(row.rate_limit_per_second),
     version: row.version,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
@@ -118,6 +121,7 @@ const INSERT_COLUMNS = [
   "max_attempts",
   "backoff",
   "concurrency_limit",
+  "rate_limit_per_second",
 ] as const;
 
 export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobRow> {
@@ -146,6 +150,7 @@ export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobR
     input.maxAttempts,
     JSON.stringify(input.backoff),
     input.concurrencyLimit,
+    input.rateLimitPerSecond ?? null,
   ];
   const placeholders = values.map((_, index) => `$${index + 1}`).join(", ");
   const { rows } = await pool.query<RawJobRow>(
@@ -206,6 +211,7 @@ const UPDATE_COLUMNS: Record<keyof Omit<JobUpdateInput, "id">, string> = {
   backoff: "backoff",
   concurrencyLimit: "concurrency_limit",
   enabled: "enabled",
+  rateLimitPerSecond: "rate_limit_per_second",
 };
 
 const JSON_COLUMNS = new Set(["headers", "backoff"]);
