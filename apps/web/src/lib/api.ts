@@ -88,6 +88,28 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+export interface Stats {
+  activeJobs: number;
+  runs24h: number;
+  succeeded24h: number;
+  terminal24h: number;
+  /** Null while nothing has finished in the window. */
+  successRate: number | null;
+  deadLetterDepth: number;
+  buckets: readonly { hour: string; succeeded: number; dead: number; inFlight: number }[];
+  nextRuns: readonly { id: string; name: string; nextRunAt: string }[];
+  recentRuns: readonly {
+    id: string;
+    jobId: string;
+    jobName: string;
+    state: string;
+    httpStatus: number | null;
+    errorKind: string | null;
+    durationMs: number | null;
+    finishedAt: string | null;
+  }[];
+}
+
 export interface JobCreateInput {
   name: string;
   targetUrl: string;
@@ -113,6 +135,7 @@ export interface CronhausApi {
   updateJob(id: string, patch: Partial<JobCreateInput>): Promise<Job>;
   deleteJob(id: string): Promise<void>;
   listRuns(filter?: { jobId?: string; state?: Run["state"]; cursor?: string | null }): Promise<Page<Run>>;
+  getStats(): Promise<{ stats: Stats }>;
   replayRun(id: string): Promise<Run>;
   /** Start a run now, outside the schedule. */
   runJobNow(id: string, idempotencyKey?: string): Promise<Run>;
@@ -214,6 +237,9 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
         `/v1/runs${query === "" ? "" : `?${query}`}`,
       );
       return { items: body.runs, nextCursor: body.nextCursor };
+    },
+    async getStats() {
+      return request<{ stats: Stats }>("/v1/stats");
     },
     async replayRun(id) {
       const body = await request<{ run: Run }>(`/v1/runs/${id}/replay`, { method: "POST" });
