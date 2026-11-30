@@ -124,15 +124,17 @@ describe.skipIf(!TEST_DATABASE_URL)("migrateDb against Postgres", () => {
       "002_runs.sql",
       "003_runs_error_kind_invalid_url.sql",
       "004_jobs_rate_limit.sql",
+      "005_jobs_webhook_token.sql",
     ]);
 
     const ledger = await pool.query("select name, checksum from schema_migrations order by name");
-    expect(ledger.rows).toHaveLength(4);
+    expect(ledger.rows).toHaveLength(5);
     expect(ledger.rows.map((r) => r.name as string)).toEqual([
       "001_jobs.sql",
       "002_runs.sql",
       "003_runs_error_kind_invalid_url.sql",
       "004_jobs_rate_limit.sql",
+      "005_jobs_webhook_token.sql",
     ]);
 
     const tables = await pool.query<{ table_name: string }>(

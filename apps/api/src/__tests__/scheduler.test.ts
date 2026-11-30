@@ -166,8 +166,9 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("scheduler", () => {
         headers: { "X-A": "1" },
         body: { a: 1 },
       } as unknown as JobRow;
+      // The snapshot is the request itself, and carries no jobId: the run already has
+      // the job's id, and duplicating it here would let the two disagree.
       expect(snapshotFor(job)).toEqual({
-        jobId: "j",
         targetUrl: "https://example.com/x",
         method: "POST",
         headers: { "X-A": "1" },

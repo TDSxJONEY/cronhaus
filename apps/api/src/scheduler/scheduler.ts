@@ -9,7 +9,7 @@
  */
 
 import type { Pool, PoolClient } from "pg";
-import { nextRunAt } from "@cronhaus/core";
+import { nextRunAt, type RequestSnapshot } from "@cronhaus/core";
 import { toJobRow, type JobRow } from "../db/jobs.js";
 import type { Db } from "../db/runs.js";
 
@@ -100,9 +100,8 @@ export async function selectDueJobs(
 }
 
 /** What the worker will send — snapshotted at fire time, not at execution time. */
-export function snapshotFor(job: JobRow): Record<string, unknown> {
+export function snapshotFor(job: JobRow): RequestSnapshot {
   return {
-    jobId: job.id,
     targetUrl: job.targetUrl,
     method: job.method,
     headers: job.headers,

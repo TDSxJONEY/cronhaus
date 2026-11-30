@@ -5,7 +5,7 @@
  */
 
 import type { Pool } from "pg";
-import { shouldRetry, type RunRow } from "@cronhaus/core";
+import { shouldRetry } from "@cronhaus/core";
 import { claimRuns, finishRun } from "../db/runs.js";
 import { getJob } from "../db/jobs.js";
 import {
@@ -14,9 +14,38 @@ import {
   type AttemptResult,
   type ExecuteTargetInput,
 } from "./executor.js";
-import { waitForTokens } from "@cronhaus/core";
+import { waitForTokens, type RequestSnapshot, type RunRow } from "@cronhaus/core";
 import type { RateLimiter } from "../rate-limit/limiter.js";
+import type { JobRow } from "../db/jobs.js";
 import type { WorkerDeps, WorkerJob } from "./worker.js";
+
+/**
+ * What a run should send.
+ *
+ * The run's snapshot is authoritative; the job row is the fallback for rows that
+ * predate it. Anything unrecognised in the snapshot falls back field by field
+ * rather than rejecting the run — a corrupted snapshot should degrade to sending
+ * the job's configured request, not cost the operator a run.
+ */
+export function requestFrom(
+  run: RunRow,
+  job: JobRow,
+): Pick<WorkerJob, "targetUrl" | "method" | "headers" | "body"> {
+  const snapshot = run.requestSnapshot;
+  if (snapshot === null || typeof snapshot !== "object") {
+    return { targetUrl: job.targetUrl, method: job.method, headers: job.headers, body: job.body };
+  }
+  const shape = snapshot as Partial<RequestSnapshot>;
+  return {
+    targetUrl: typeof shape.targetUrl === "string" ? shape.targetUrl : job.targetUrl,
+    method: shape.method ?? job.method,
+    headers:
+      shape.headers !== null && typeof shape.headers === "object"
+        ? (shape.headers as Record<string, string>)
+        : job.headers,
+    body: "body" in shape ? shape.body : job.body,
+  };
+}
 
 export interface WorkerDepsOptions {
   readonly pool: Pool;
@@ -46,10 +75,11 @@ export function createWorkerDeps(options: WorkerDepsOptions): WorkerDeps {
       return {
         run,
         jobId: job.id,
-        targetUrl: job.targetUrl,
-        method: job.method,
-        headers: job.headers,
-        body: job.body,
+        // The snapshot wins: it is what was captured when the run was created, so a
+        // scheduled fire and an inbound webhook are the same code path. A run whose
+        // snapshot is missing (written before this column existed) falls back to the
+        // job row it was created from.
+        ...requestFrom(run, job),
         timeoutMs: job.timeoutMs,
         backoff: job.backoff,
         maxAttempts: job.maxAttempts,

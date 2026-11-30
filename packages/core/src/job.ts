@@ -45,6 +45,22 @@ export interface JobConfig {
   rateLimitPerSecond: number | null;
 }
 
+/**
+ * What a run will send, captured when the run was created.
+ *
+ * This is the seam that makes a scheduled fire and an inbound webhook the same
+ * thing (ADR-007): the scheduler snapshots the job's configured request, and a
+ * webhook snapshots the payload it just received. The worker reads one field and
+ * does not know which of the two started it. The job row answers *how* to send it
+ * (timeout, backoff, attempts, pacing); the snapshot answers *what*.
+ */
+export interface RequestSnapshot {
+  readonly targetUrl: string;
+  readonly method: HttpMethod;
+  readonly headers: Record<string, string>;
+  readonly body: unknown;
+}
+
 export interface RunRow {
   id: string;
   jobId: string;
