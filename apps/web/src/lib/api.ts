@@ -1,10 +1,14 @@
 /**
  * Typed client for the Cronhaus API.
  *
- * One module owns the contract: the base URL, the envelope's error shape, and
- * the translation of transport failures into states the UI can render. Keeping it
- * out of the components is what makes the whole surface testable without a
- * browser, and without mocking fetch.
+ * One module owns the contract: the base URL, the auth header, the envelope's error
+ * shape, and the translation of transport failures into states the UI can render.
+ * Keeping it out of the components is what makes the whole surface testable without
+ * a browser, and without mocking fetch.
+ *
+ * The key is read from the environment and sent only from this server: an operator
+ * sets it once in the container, and it never reaches the browser bundle — which is
+ * the only way a key can be provisioned to a Next.js app without exposing it.
  */
 
 const DEFAULT_API_URL = "http://localhost:4000";
@@ -116,6 +120,17 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof body.error === "object" && body.error !== null && "code" in body.error;
 }
 
+/**
+ * The key this server presents to the API.
+ *
+ * Read at request time rather than captured at module load, so a test can set it
+ * and a process can be restarted with a different one.
+ */
+function authHeader(): string | null {
+  const key = process.env.CRONHAUS_API_KEY?.trim();
+  return key === undefined || key === "" ? null : `Bearer ${key}`;
+}
+
 async function parseBody(response: Response): Promise<unknown> {
   const text = await response.text();
   if (text === "") return null;
@@ -137,6 +152,9 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
         headers: {
           accept: "application/json",
           ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+          // Sent whether or not the API requires it: an API with no keys ignores
+          // the header, and one with keys needs it.
+          ...(authHeader() === null ? {} : { authorization: authHeader()! }),
           ...init?.headers,
         },
       });

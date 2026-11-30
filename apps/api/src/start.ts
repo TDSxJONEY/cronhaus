@@ -18,6 +18,7 @@ import { Scheduler, fireJob, selectDueJobs } from "./scheduler/scheduler.js";
 import { Worker, createWorkerId } from "./worker/worker.js";
 import { createWorkerDeps } from "./worker/deps.js";
 import { createRateLimiter } from "./rate-limit/redis.js";
+import { createApiKey } from "./auth/keys.js";
 import type { AppConfig } from "./config.js";
 
 /** How long a draining shutdown waits for in-flight executions. */
@@ -56,6 +57,19 @@ export async function run(config: AppConfig = loadConfig()): Promise<void> {
     server.log.info(
       { ...seeded },
       seeded.skipped ? "demo seed already present" : "demo seed applied",
+    );
+  }
+
+  // Keys from the environment are seeded here so they live hashed. Without this, a
+  // key given in the environment would have to be stored in plaintext to be
+  // comparable — which is the one thing a key store must never do.
+  if (config.apiKeys.length > 0) {
+    for (const key of config.apiKeys) {
+      await createApiKey(pool, { name: "from API_KEYS", key });
+    }
+    server.log.info(
+      { keys: config.apiKeys.length },
+      "api keys from the environment are seeded (hashed at rest)",
     );
   }
 

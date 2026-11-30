@@ -50,6 +50,7 @@ services:
   web:
     environment:
       NODE_ENV: production
+      CRONHAUS_API_KEY: ${API_KEYS:-}
     deploy:
       resources:
         limits:

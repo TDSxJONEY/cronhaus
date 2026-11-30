@@ -52,6 +52,42 @@ const job = {
   updatedAt: "2026-11-29T11:00:00.000Z",
 };
 
+describe("authentication", () => {
+  it("sends the configured key as a bearer token", async () => {
+    let seen: string | undefined;
+    responder = (req, res) => {
+      seen = req.headers.authorization as string | undefined;
+      res.writeHead(200).end(JSON.stringify({ jobs: [], nextCursor: null }));
+    };
+    process.env.CRONHAUS_API_KEY = "chk_from_the_environment";
+    await createApi(baseUrl).listJobs();
+    expect(seen).toBe("Bearer chk_from_the_environment");
+  });
+
+  it("sends no auth header when no key is configured", async () => {
+    let seen: string | undefined = "sentinel";
+    responder = (req, res) => {
+      seen = req.headers.authorization as string | undefined;
+      res.writeHead(200).end(JSON.stringify({ jobs: [], nextCursor: null }));
+    };
+    delete process.env.CRONHAUS_API_KEY;
+    await createApi(baseUrl).listJobs();
+    expect(seen).toBeUndefined();
+  });
+
+  it("treats an empty key as no key", async () => {
+    process.env.CRONHAUS_API_KEY = "   ";
+    let seen: string | undefined = "sentinel";
+    responder = (req, res) => {
+      seen = req.headers.authorization as string | undefined;
+      res.writeHead(200).end(JSON.stringify({ jobs: [], nextCursor: null }));
+    };
+    await createApi(baseUrl).listJobs();
+    expect(seen).toBeUndefined();
+    delete process.env.CRONHAUS_API_KEY;
+  });
+});
+
 describe("createApi", () => {
   it("unwraps the job envelope", async () => {
     responder = (_req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ job }));

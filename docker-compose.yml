@@ -39,6 +39,11 @@ services:
       # Shared rate limiting. Empty means the app uses in-process buckets, which
       # is the whole degraded mode: no Redis, same correctness, per-process pacing.
       REDIS_URL: ${REDIS_URL:-}
+      # Comma-separated bootstrap API keys. Non-empty switches auth on for every
+      # route except health, webhooks (their URL token is the credential), and the
+      # test sink. Empty is the default and means open — right for a laptop, wrong
+      # for a public deployment.
+      API_KEYS: ${API_KEYS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,6 +74,9 @@ services:
       # API from inside this container, so they need the compose-network address,
       # while the inlined bundle keeps the build-time value for any client code.
       NEXT_PUBLIC_API_URL: http://app:4000
+      # The key the dashboard presents server-side. It never reaches the browser:
+      # every request the UI makes goes through this container.
+      CRONHAUS_API_KEY: ${API_KEYS:-}
     depends_on:
       - app
     ports:

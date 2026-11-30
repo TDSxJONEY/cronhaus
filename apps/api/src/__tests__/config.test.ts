@@ -20,6 +20,7 @@ describe("loadConfig", () => {
       runPreviewBytes: 2048,
       redisUrl: null,
       appBaseUrl: "http://localhost:4000",
+      apiKeys: [],
     });
   });
 

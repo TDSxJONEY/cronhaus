@@ -32,6 +32,14 @@ export interface AppConfig {
    * native run, the compose service name inside Docker.
    */
   readonly appBaseUrl: string;
+  /**
+   * Keys presented on startup, seeded into the database so they live hashed.
+   *
+   * This is the bootstrap: the first way a key gets into a fresh instance. It is
+   * also the switch — auth is off while this is empty, which is the locked
+   * contract for a self-hosted instance on a laptop.
+   */
+  readonly apiKeys: readonly string[];
 }
 
 export class ConfigError extends Error {
@@ -84,6 +92,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError("APP_BASE_URL must be an http(s) URL (it is used to build target URLs)");
   }
 
+  const apiKeys = (env.API_KEYS ?? "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => key !== "");
+
   return {
     nodeEnv: readString(env.NODE_ENV, "NODE_ENV", "development"),
     host: readString(env.HOST, "HOST", "0.0.0.0"),
@@ -96,5 +109,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     runPreviewBytes: readInt(env.RUN_PREVIEW_BYTES, "RUN_PREVIEW_BYTES", { min: 0, max: 1048576 }, 2048),
     redisUrl: redisUrl === "" ? null : redisUrl,
     appBaseUrl,
+    apiKeys,
   };
 }
