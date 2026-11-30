@@ -153,11 +153,13 @@ export default async function RunsPage({
                       )}
                     </td>
                     <td className="px-4">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 font-mono text-xs ${TONE_CLASS[run.state]}`}
-                      >
-                        {runStateMeta(run.state).label}
-                      </span>
+                      <Link href={`/runs/${run.id}`} className="hover:text-accent">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 font-mono text-xs ${TONE_CLASS[run.state]}`}
+                        >
+                          {runStateMeta(run.state).label}
+                        </span>
+                      </Link>
                     </td>
                     <td className="px-4 font-mono text-xs text-ink-muted">
                       {job === undefined ? run.attempt : attemptLabel(run.attempt, job.maxAttempts)}

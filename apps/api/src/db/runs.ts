@@ -334,6 +334,12 @@ export interface ListRunsResult {
   readonly nextCursor: string | null;
 }
 
+/** Read one run by id, in the same row shape every list returns. */
+export async function getRun(pool: Pool, id: string): Promise<RunRow | null> {
+  const { rows } = await pool.query<RawRunRow>("select * from runs where id = $1", [id]);
+  return rows[0] === undefined ? null : toRunRow(rows[0]);
+}
+
 /**
  * Run history, newest first, filtered by job, state, and free text.
  *

@@ -145,11 +145,13 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
                 {runs.items.map((run) => (
                   <tr key={run.id} className="row-36 border-b border-hairline last:border-0">
                     <td className="px-4">
-                      <span
-                        className={`rounded-full border px-2 py-0.5 font-mono text-xs ${TONE_CLASS[run.state]}`}
-                      >
-                        {run.state}
-                      </span>
+                      <Link href={`/runs/${run.id}`} className="hover:text-accent">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 font-mono text-xs ${TONE_CLASS[run.state]}`}
+                        >
+                          {run.state}
+                        </span>
+                      </Link>
                     </td>
                     <td className="px-4 font-mono text-xs text-ink">
                       {attemptLabel(run.attempt, job.maxAttempts)}

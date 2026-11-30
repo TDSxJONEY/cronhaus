@@ -1,14 +1,13 @@
 /**
  * Run log routes. Runs are written by the scheduler and workers; the only client
  * operation is replay, which copies a dead run into a new pending one (ADR-003).
- * Run-now and idempotency keys arrive in v0.3.
  */
 
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { isRunState } from "@cronhaus/core";
-import { listRuns, replayRun, RunNotReplayableError } from "../../db/runs.js";
+import { listRuns, replayRun, RunNotReplayableError, getRun } from "../../db/runs.js";
 import { CursorError } from "../../db/cursor.js";
 import { uuidSchema } from "../schemas.js";
 import { sendApiError } from "../errors.js";
@@ -53,12 +52,12 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
 
   app.get<{ Params: { id: string } }>("/v1/runs/:id", async (request, reply) => {
     const id = uuidSchema.parse(request.params.id);
-    const { rows } = await pool.query("select * from runs where id = $1", [id]);
-    if (rows[0] === undefined) {
+    const run = await getRun(pool, id);
+    if (run === null) {
       sendApiError(reply, 404, "not_found", `run ${id} not found`);
       return;
     }
-    reply.send({ run: rows[0] });
+    reply.send({ run });
   });
 
   app.post<{ Params: { id: string } }>("/v1/runs/:id/replay", async (request, reply) => {

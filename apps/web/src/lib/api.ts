@@ -135,6 +135,7 @@ export interface CronhausApi {
   updateJob(id: string, patch: Partial<JobCreateInput>): Promise<Job>;
   deleteJob(id: string): Promise<void>;
   listRuns(filter?: { jobId?: string; state?: Run["state"]; cursor?: string | null }): Promise<Page<Run>>;
+  getRun(id: string): Promise<Run>;
   getStats(): Promise<{ stats: Stats }>;
   replayRun(id: string): Promise<Run>;
   /** Start a run now, outside the schedule. */
@@ -240,6 +241,10 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
     },
     async getStats() {
       return request<{ stats: Stats }>("/v1/stats");
+    },
+    async getRun(id) {
+      const body = await request<{ run: Run }>(`/v1/runs/${id}`);
+      return body.run;
     },
     async replayRun(id) {
       const body = await request<{ run: Run }>(`/v1/runs/${id}/replay`, { method: "POST" });
