@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createDataSource } from  "../../../lib/data-source.js";
+import { createDataSource, demoNow } from  "../../../lib/data-source.js";
 import { fixtureRouteIds } from "../../../lib/fixtures.js";
 import { RunNowButton } from "../../components.js";
 import {
@@ -30,6 +30,8 @@ const TONE_CLASS: Record<string, string> = {
   succeeded: "text-ok border-ok/30",
   dead: "text-bad border-bad/30",
 };
+
+export const dynamic = "force-dynamic";
 
 export default async function JobDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -78,7 +80,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
                   ? formatTimestamp(job.runAt)
                   : "webhook",
           },
-          { label: "Next run", value: job.enabled ? formatRelative(job.nextRunAt) : "—" },
+          { label: "Next run", value: job.enabled ? formatRelative(job.nextRunAt, demoNow()) : "—" },
           { label: "Attempts", value: `up to ${job.maxAttempts}` },
           { label: "Timeout", value: formatDuration(job.timeoutMs) },
           {

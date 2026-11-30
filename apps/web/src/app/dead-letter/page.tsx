@@ -11,6 +11,8 @@ import { ReplayButton } from "../components.js";
  * one. The dead row is never touched, so the queue stays an audit trail of what
  * actually went wrong.
  */
+export const dynamic = "force-dynamic";
+
 export default async function DeadLetterPage() {
   const api = createDataSource();
   const [jobs, runs] = await Promise.all([api.listJobs(), api.listRuns({ state: "dead" })]);

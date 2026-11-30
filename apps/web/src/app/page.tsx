@@ -1,5 +1,5 @@
 ﻿import Link from "next/link";
-import { createDataSource } from  "../lib/data-source.js";
+import { createDataSource, demoNow } from  "../lib/data-source.js";
 import type { Stats } from "../lib/api.js";
 import { formatDuration, formatRelative, formatTimestamp, runStateMeta } from "../lib/format.js";
 
@@ -113,6 +113,8 @@ function RunsChart({ buckets }: { buckets: Stats["buckets"] }) {
   );
 }
 
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   const api = createDataSource();
   let stats: Stats | null = null;
@@ -199,7 +201,7 @@ export default async function Home() {
                     {run.name}
                   </Link>
                   <span className="font-mono text-xs text-ink-muted">
-                    {formatRelative(run.nextRunAt)}
+                    {formatRelative(run.nextRunAt, demoNow())}
                   </span>
                 </li>
               ))}

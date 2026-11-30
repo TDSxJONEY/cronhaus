@@ -1,5 +1,5 @@
 ﻿import Link from "next/link";
-import { createDataSource } from  "../../lib/data-source.js";
+import { createDataSource, demoNow } from  "../../lib/data-source.js";
 import { formatDuration, formatRelative, formatTimestamp, truncateTarget } from "../../lib/format.js";
 
 /**
@@ -11,6 +11,8 @@ import { formatDuration, formatRelative, formatTimestamp, truncateTarget } from 
  * would read as "no jobs".
  */
 /** A static export has no API to revalidate against, so it renders as-is. */
+
+export const dynamic = "force-dynamic";
 
 export default async function JobsPage() {
   const api = createDataSource();
@@ -98,7 +100,7 @@ export default async function JobsPage() {
                     ) : null}
                   </td>
                   <td className="px-4 font-mono text-xs text-ink-muted">
-                    {job.enabled ? formatRelative(job.nextRunAt) : "â€”"}
+                    {job.enabled ? formatRelative(job.nextRunAt, demoNow()) : "â€”"}
                   </td>
                   <td className="px-4">
                     {/* A job's own state is its schedule being live or paused â€” the run

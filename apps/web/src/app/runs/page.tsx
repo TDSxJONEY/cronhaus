@@ -1,5 +1,6 @@
 ﻿import Link from "next/link";
-import { createDataSource } from  "../../lib/data-source.js";
+import { DEMO_MODE, createDataSource } from  "../../lib/data-source.js";
+import { FIXTURE_AS_OF } from "../../lib/fixtures.js";
 import {
   attemptLabel,
   errorLabel,
@@ -26,12 +27,16 @@ const TONE_CLASS: Record<string, string> = {
   dead: "text-bad border-bad/30",
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function RunsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
+  // A static export has no request to read query parameters from, so the demo
+  // renders the fixture log rather than pretending a filter works.
+  const params = DEMO_MODE ? {} : await searchParams;
   const filters = parseRunFilters(params);
   const api = createDataSource();
 
@@ -58,6 +63,12 @@ export default async function RunsPage({
         </p>
       </div>
 
+      {DEMO_MODE ? (
+        <p className="rounded-lg border border-hairline bg-panel p-3 text-xs text-ink-muted">
+          Job, state, and text filters need a live stack — a static export has no
+          request to read them from. Every run in the sample trail is listed below.
+        </p>
+      ) : (
       <form className="flex flex-wrap items-end gap-3" action="/runs" method="get">
         <div className="space-y-1">
           <label htmlFor="jobId" className="block text-xs uppercase tracking-wide text-ink-muted">
@@ -119,6 +130,7 @@ export default async function RunsPage({
           </Link>
         ) : null}
       </form>
+      )}
 
       {page.items.length === 0 ? (
         <p className="rounded-lg border border-hairline bg-panel p-6 text-sm text-ink-muted">
@@ -203,8 +215,17 @@ export default async function RunsPage({
         )}
       </div>
       <p className="text-xs text-ink-muted">
-        Read at {formatTimestamp(new Date().toISOString())} Â· next due{" "}
-        {formatRelative(jobs.items[0]?.nextRunAt ?? null)}
+        {DEMO_MODE ? (
+          <>
+            Fixed sample data as of {formatTimestamp(FIXTURE_AS_OF)} · this demo does
+            not schedule anything
+          </>
+        ) : (
+          <>
+            Read at {formatTimestamp(new Date().toISOString())} · next due{" "}
+            {formatRelative(jobs.items[0]?.nextRunAt ?? null)}
+          </>
+        )}
       </p>
     </section>
   );

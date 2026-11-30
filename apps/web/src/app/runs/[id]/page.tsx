@@ -67,6 +67,8 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+export const dynamic = "force-dynamic";
+
 export default async function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const api = createDataSource();

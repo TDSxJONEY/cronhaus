@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidCron, nextRunTimes } from "@cronhaus/core/browser";
 import { createJobAction, type CreateJobResult } from "../../../app/actions.js";
+import { DEMO_MODE } from "../../../lib/data-source.js";
 import type { JobCreateInput } from "../../../lib/api.js";
 import { formatTimestamp } from "../../../lib/format.js";
 
@@ -21,6 +22,8 @@ import { formatTimestamp } from "../../../lib/format.js";
  * write on the server also matches how replay works, so there is one pattern rather
  * than two.
  */
+export const dynamic = "force-dynamic";
+
 export default function NewJobPage() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -71,6 +74,31 @@ export default function NewJobPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // A static export has no server behind it, so a form here could only fail.
+  // Saying so is more useful than offering a button that refuses politely.
+  if (DEMO_MODE) {
+    return (
+      <section className="max-w-2xl space-y-4">
+        <h1 className="text-2xl font-semibold tracking-tight">New job</h1>
+        <div className="rounded-lg border border-warn/30 bg-panel p-4 text-sm">
+          <p className="text-ink">
+            This is the static demo, so it is read-only — nothing here can create a job.
+          </p>
+          <p className="mt-2 text-ink-muted">
+            Run the real stack to schedule your own. One command boots the API, the
+            dashboard, Postgres, and Redis, with the seed data this demo shows.
+          </p>
+        </div>
+        <a
+          href="https://github.com/TDSxJONEY/cronhaus#run-it"
+          className="inline-block rounded-md border border-hairline-strong px-3 py-2 text-sm text-ink hover:border-accent hover:text-accent"
+        >
+          docker compose up
+        </a>
+      </section>
+    );
   }
 
   if (created !== null) {

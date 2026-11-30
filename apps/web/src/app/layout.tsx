@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { CommandPalette } from "./command-palette";
+import { DEMO_MODE } from "../lib/data-source";
 
 export const metadata: Metadata = {
   title: "Cronhaus",
@@ -30,6 +31,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <CommandPalette />
             </nav>
           </header>
+          {DEMO_MODE ? (
+            <p className="border-b border-warn/20 bg-warn/5 py-2 text-center text-xs text-warn">
+              Static demo of fixed sample data — read-only.{" "}
+              <a
+                href="https://github.com/TDSxJONEY/cronhaus#run-it"
+                className="underline hover:text-ink"
+              >
+                Run the real stack
+              </a>{" "}
+              to use Cronhaus on your own jobs.
+            </p>
+          ) : null}
           <main className="flex-1 py-8">{children}</main>
         </div>
       </body>
