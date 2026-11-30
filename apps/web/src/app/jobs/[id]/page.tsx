@@ -107,6 +107,21 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         </div>
       ) : null}
 
+      {job.alertWebhookUrl !== null ? (
+        <div className="rounded-lg border border-hairline bg-panel p-4">
+          <div className="text-xs uppercase tracking-wide text-ink-muted">Failure alerts</div>
+          <p className="mt-2 text-xs text-ink">
+            A run that exhausts its attempts is reported here:
+          </p>
+          <p className="mt-1 font-mono text-xs break-all text-ink">{job.alertWebhookUrl}</p>
+          <p className="mt-2 text-xs text-ink-muted">
+            At most once every 15 minutes while the job keeps dying. Set it with{" "}
+            <code className="font-mono">PATCH /v1/jobs/{"<id>"}</code> or the environment variable{" "}
+            <code className="font-mono">ALERT_WEBHOOK_URL</code>.
+          </p>
+        </div>
+      ) : null}
+
       <div className="space-y-3">
         <h2 className="text-lg font-semibold tracking-tight">Runs</h2>
         {runs.items.length === 0 ? (

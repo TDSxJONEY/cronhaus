@@ -49,6 +49,8 @@ export interface Job {
   cronExpression: string | null;
   /** The secret URL segment for inbound webhooks. Null for every other job. */
   webhookToken: string | null;
+  /** Where to POST a failure alert. Null means no alert (ADR-016). */
+  alertWebhookUrl: string | null;
   timezone: string;
   runAt: string | null;
   nextRunAt: string | null;
