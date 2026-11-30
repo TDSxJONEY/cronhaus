@@ -90,6 +90,21 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         ))}
       </dl>
 
+      {job.scheduleType === "webhook" && job.webhookToken !== null ? (
+        <div className="rounded-lg border border-hairline bg-panel p-4">
+          <div className="text-xs uppercase tracking-wide text-ink-muted">Webhook URL</div>
+          <p className="mt-2 font-mono text-xs break-all text-ink">
+            POST {api.baseUrl}/v1/hooks/{job.webhookToken}
+          </p>
+          <p className="mt-2 text-xs text-ink-muted">
+            Anyone holding this URL can start a run, so treat it as a password. To make the body
+            tamper-proof as well, sign it and send{" "}
+            <code className="font-mono">X-Cronhaus-Signature: sha256=…</code> where the value is
+            the HMAC-SHA256 of the raw body, keyed with this same token.
+          </p>
+        </div>
+      ) : null}
+
       <div className="space-y-3">
         <h2 className="text-lg font-semibold tracking-tight">Runs</h2>
         {runs.items.length === 0 ? (

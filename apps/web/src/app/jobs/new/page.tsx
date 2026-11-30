@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { isValidCron, nextRunTimes } from "@cronhaus/core";
+import { isValidCron, nextRunTimes } from "@cronhaus/core/browser";
 import { createJobAction, type CreateJobResult } from "../../../app/actions.js";
 import type { JobCreateInput } from "../../../lib/api.js";
 import { formatTimestamp } from "../../../lib/format.js";

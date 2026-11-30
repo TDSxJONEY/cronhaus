@@ -43,6 +43,8 @@ export interface Job {
   body: unknown;
   scheduleType: "cron" | "once" | "webhook";
   cronExpression: string | null;
+  /** The secret URL segment for inbound webhooks. Null for every other job. */
+  webhookToken: string | null;
   timezone: string;
   runAt: string | null;
   nextRunAt: string | null;

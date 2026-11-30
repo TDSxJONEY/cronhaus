@@ -7,7 +7,7 @@
  * reload.
  */
 
-import { isRunState, type RunState } from "@cronhaus/core";
+import { isRunState, type RunState } from "@cronhaus/core/browser";
 
 export const LIMIT = 25;
 export const MAX_LIMIT = 100;
