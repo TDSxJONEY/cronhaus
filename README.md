@@ -123,18 +123,26 @@ node bench/run.mjs
 
 | Measurement | Result |
 |---|---|
-| `GET /v1/health` (HTTP floor) | ~5,600 req/s, p50 8 ms, p99 26 ms |
-| `GET /v1/runs?limit=50` (operator read path) | ~575 req/s, p50 86 ms, p99 179 ms |
-| `POST /v1/jobs` (write path: validation + insert) | ~403 req/s, p50 123 ms, p99 219 ms |
-| Queue drain: 50 jobs fired, executed, and recorded | 21 s total (2.3 runs/s) |
+| `GET /v1/health` (HTTP floor) | ~5,000 req/s, p50 10 ms, p99 24 ms |
+| `GET /v1/runs?limit=50` (operator read path) | ~500 req/s, p50 99 ms, p99 139 ms |
+| `POST /v1/jobs` (write path: validation + insert) | ~410 req/s, p50 120 ms, p99 184 ms |
+| Queue drain, 50 jobs: time to first fire | 30.2 s — the cron minute, not the engine |
+| Queue drain, 50 jobs: fire → execute → record | 7.1 s (**7 runs/s**) |
 
-The drain figure is the one that says something about Cronhaus, and it is
-deliberately unoptimised: it is bounded by the worker pool and the scheduler tick,
-not by the database. A single Postgres query (the `SKIP LOCKED` claim) is not what
-a run spends its time on — an HTTP call to the target is.
+The drain is the number that says something about Cronhaus, so it is worth
+splitting in two. The 30 s before anything happens is the calendar: a `* * * * *`
+job created at 12:00:47 is due at 12:01:00, so up to a minute passes with an empty
+queue. Quoting that as throughput measures where in the minute you happened to
+run, which is why it is reported separately rather than folded into a rate.
 
-A second run on a busier machine produced roughly a quarter of the health
-throughput; the drain rate varied similarly. Variance that large is the reason
+What is left — 50 runs claimed, executed against their target, and recorded, in
+7.1 s — is the engine, and it is deliberately unoptimised: it is bounded by the
+worker pool (4 concurrent) and the scheduler tick (1 s), not by the database. A
+single Postgres query (the `SKIP LOCKED` claim) is not what a run spends its time
+on — an HTTP call to the target is.
+
+A second run on the same machine produced roughly a quarter of the health
+throughput, and the drain rate varied similarly. Variance that large is the reason
 these are reported as a shape rather than a spec.
 
 ## How it compares

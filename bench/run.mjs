@@ -12,6 +12,19 @@
  *   4. queue drain     - the number that is actually about Cronhaus: schedule N
  *                        jobs, then watch them fire, execute, and record
  *
+ * The drain test reports TWO span figures, and the split is the point:
+ *
+ *   time to first fire - calendar, not engine. A `* * * * *` job created at
+ *                        12:00:47 is due at 12:01:00, so up to a minute passes
+ *                        before any run exists. Reporting that as throughput
+ *                        measures where in the minute you happened to run.
+ *   drain after first  - engine. From the moment the queue starts filling to
+ *                        the last run recorded: firing, claiming, executing,
+ *                        and writing, across the worker pool.
+ *
+ * The second figure is the one quoted in the README, because it is the one that
+ * says something about Cronhaus rather than about a clock.
+ *
  * The drain test creates real jobs. They are cleaned up afterwards, by name, so
  * a benchmark run leaves no debris in a demo stack.
  */
@@ -164,32 +177,63 @@ async function main() {
     }
     console.log(`created ${DRAIN_JOBS} jobs, all due on the next minute boundary`);
 
-    const waitStart = Date.now();
-    let succeeded = 0;
-    let elapsed = 0;
-    while (elapsed < 180_000) {
-      // Pages of 100 are the page size the benchmark itself is allowed to ask for.
+    /**
+     * Count this run's runs across the whole log, not the first page.
+     *
+     * Pages are keyset-paginated, so a count taken from page one is a count of
+     * whatever is newest — which after the write benchmark is a lot of rows that
+     * are not these jobs. Every pass here therefore walks to the end of the log.
+     */
+    async function tally() {
+      let seen = 0;
+      let succeeded = 0;
       for (let cursor = null; ; ) {
         const page = await api(`/v1/runs?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-        succeeded = page.runs.filter((run) => drainIds.has(run.jobId) && run.state === "succeeded").length;
-        if (succeeded >= DRAIN_JOBS) break;
+        for (const run of page.runs ?? []) {
+          if (!drainIds.has(run.jobId)) continue;
+          seen += 1;
+          if (run.state === "succeeded") succeeded += 1;
+        }
         if (page.nextCursor === null || page.nextCursor === undefined) break;
         cursor = page.nextCursor;
       }
-      if (succeeded >= DRAIN_JOBS) break;
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      elapsed = Date.now() - waitStart;
+      return { seen, succeeded };
     }
 
-    const drainSeconds = (Date.now() - waitStart) / 1000;
+    const waitStart = Date.now();
+    let firstSeenAt = null;
+    let allDoneAt = null;
+    let succeeded = 0;
+    while (Date.now() - waitStart < 300_000) {
+      const tallyResult = await tally();
+      // The queue starting to fill is the engine's start, not the calendar's.
+      if (firstSeenAt === null && tallyResult.seen > 0) firstSeenAt = Date.now();
+      if (tallyResult.succeeded >= DRAIN_JOBS) {
+        succeeded = tallyResult.succeeded;
+        allDoneAt = Date.now();
+        break;
+      }
+      succeeded = tallyResult.succeeded;
+      // Fast polling while waiting: the drain span is measured, and a 1s poll
+      // would put a second of quantization error into a figure that is seconds.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+
+    const toFirstFire = firstSeenAt === null ? null : (firstSeenAt - waitStart) / 1000;
+    const drainSeconds = firstSeenAt !== null ? (allDoneAt ?? Date.now()) - firstSeenAt : null;
+    const drain = drainSeconds === null ? null : drainSeconds / 1000;
+
     results.drain = {
       jobs: DRAIN_JOBS,
       succeeded,
-      seconds: Math.round(drainSeconds * 10) / 10,
-      runsPerSecond: Math.round((succeeded / drainSeconds) * 10) / 10,
+      secondsToFirstFire: toFirstFire === null ? null : Math.round(toFirstFire * 10) / 10,
+      drainSeconds: drain === null ? null : Math.round(drain * 10) / 10,
+      runsPerSecond: drain === null || drain === 0 ? null : Math.round((succeeded / drain) * 10) / 10,
     };
     console.log(
-      `${results.drain.succeeded}/${DRAIN_JOBS} runs succeeded in ${results.drain.seconds}s ` +
+      `${succeeded}/${DRAIN_JOBS} runs succeeded; ` +
+        `first fire after ${results.drain.secondsToFirstFire}s (cron granularity), ` +
+        `drained in ${results.drain.drainSeconds}s ` +
         `(${results.drain.runsPerSecond} runs/s sustained)`,
     );
 
