@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { createApi } from "../../lib/api.js";
+﻿import Link from "next/link";
+import { createDataSource } from  "../../lib/data-source.js";
 import {
   attemptLabel,
   errorLabel,
@@ -11,13 +11,13 @@ import {
 import { hasActiveFilters, parseRunFilters, toSearchParams } from "../../lib/filters.js";
 
 /**
- * Global run log — the operator's search surface.
+ * Global run log â€” the operator's search surface.
  *
  * Filters live in the URL so a filtered view is linkable and survives a reload,
  * which is what makes "show me what failed for this job" something you can send a
  * colleague rather than reproduce by hand.
  */
-export const dynamic = "force-dynamic";
+/** A static export has no API to revalidate against, so it renders as-is. */
 
 const TONE_CLASS: Record<string, string> = {
   pending: "text-ink-muted border-hairline-strong",
@@ -33,7 +33,7 @@ export default async function RunsPage({
 }) {
   const params = await searchParams;
   const filters = parseRunFilters(params);
-  const api = createApi();
+  const api = createDataSource();
 
   const [jobs, page] = await Promise.all([
     api.listJobs(),
@@ -103,7 +103,7 @@ export default async function RunsPage({
             id="q"
             name="q"
             defaultValue={filters.q ?? ""}
-            placeholder="timeout, 503, refused…"
+            placeholder="timeout, 503, refusedâ€¦"
             className="w-56 rounded-md border border-hairline-strong bg-panel px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60"
           />
         </div>
@@ -164,13 +164,13 @@ export default async function RunsPage({
                     <td className="px-4 font-mono text-xs text-ink-muted">
                       {job === undefined ? run.attempt : attemptLabel(run.attempt, job.maxAttempts)}
                     </td>
-                    <td className="px-4 font-mono text-xs text-ink-muted">{run.httpStatus ?? "—"}</td>
+                    <td className="px-4 font-mono text-xs text-ink-muted">{run.httpStatus ?? "â€”"}</td>
                     <td className="px-4 font-mono text-xs text-ink-muted">
                       {formatDuration(run.durationMs)}
                     </td>
                     <td className="px-4 text-xs">
                       {run.errorKind === null ? (
-                        <span className="text-ink-muted">—</span>
+                        <span className="text-ink-muted">â€”</span>
                       ) : (
                         <span className="text-bad">{errorLabel(run.errorKind)}</span>
                       )}
@@ -189,7 +189,7 @@ export default async function RunsPage({
       <div className="flex items-center justify-between text-xs text-ink-muted">
         <span>
           {page.items.length} run{page.items.length === 1 ? "" : "s"}
-          {filters.state === null ? "" : ` · state=${filters.state}`}
+          {filters.state === null ? "" : ` Â· state=${filters.state}`}
         </span>
         {page.nextCursor === null ? (
           <span>end of log</span>
@@ -198,12 +198,12 @@ export default async function RunsPage({
             href={`/runs?${toSearchParams({ ...filters, cursor: page.nextCursor }).toString()}`}
             className="hover:text-ink"
           >
-            Older runs →
+            Older runs â†’
           </Link>
         )}
       </div>
       <p className="text-xs text-ink-muted">
-        Read at {formatTimestamp(new Date().toISOString())} · next due{" "}
+        Read at {formatTimestamp(new Date().toISOString())} Â· next due{" "}
         {formatRelative(jobs.items[0]?.nextRunAt ?? null)}
       </p>
     </section>

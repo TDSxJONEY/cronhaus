@@ -1,16 +1,16 @@
-import Link from "next/link";
-import { createApi } from "../lib/api.js";
+﻿import Link from "next/link";
+import { createDataSource } from  "../lib/data-source.js";
 import type { Stats } from "../lib/api.js";
 import { formatDuration, formatRelative, formatTimestamp, runStateMeta } from "../lib/format.js";
 
 /**
- * Overview — the operator's first screen.
+ * Overview â€” the operator's first screen.
  *
  * Everything here is read in one request and rendered on the server, so the first
  * paint is the real state of the queue rather than a skeleton that fills in later.
  */
 
-export const dynamic = "force-dynamic";
+/** A static export has no API to revalidate against, so it renders as-is. */
 
 const TONE_CLASS: Record<string, string> = {
   ok: "text-ok border-ok/30",
@@ -41,7 +41,7 @@ function StatCard({
   );
 }
 
-/** "10:00 UTC" — an hour bucket is a clock time, not a timestamp. */
+/** "10:00 UTC" â€” an hour bucket is a clock time, not a timestamp. */
 function hourLabel(hour: string): string {
   const date = new Date(hour);
   const hh = String(date.getUTCHours()).padStart(2, "0");
@@ -64,11 +64,11 @@ function RunsChart({ buckets }: { buckets: Stats["buckets"] }) {
   return (
     <div className="rounded-lg border border-hairline bg-panel p-4">
       <div className="flex items-baseline justify-between">
-        <div className="text-xs uppercase tracking-wide text-ink-muted">Runs per hour · 24h</div>
+        <div className="text-xs uppercase tracking-wide text-ink-muted">Runs per hour Â· 24h</div>
         <div className="flex gap-3 text-xs text-ink-muted">
-          <span className="text-ok">■ succeeded</span>
-          <span className="text-bad">■ dead</span>
-          <span className="text-warn">■ in flight</span>
+          <span className="text-ok">â–  succeeded</span>
+          <span className="text-bad">â–  dead</span>
+          <span className="text-warn">â–  in flight</span>
         </div>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 w-full" role="img"
@@ -101,7 +101,7 @@ function RunsChart({ buckets }: { buckets: Stats["buckets"] }) {
                   />
                 );
               })}
-              <title>{`${hourLabel(bucket.hour)} — ${total} run${total === 1 ? "" : "s"}`}</title>
+              <title>{`${hourLabel(bucket.hour)} â€” ${total} run${total === 1 ? "" : "s"}`}</title>
             </g>
           );
         })}
@@ -114,7 +114,7 @@ function RunsChart({ buckets }: { buckets: Stats["buckets"] }) {
 }
 
 export default async function Home() {
-  const api = createApi();
+  const api = createDataSource();
   let stats: Stats | null = null;
   try {
     const body = await api.getStats();
@@ -140,7 +140,7 @@ export default async function Home() {
   }
 
   const successText =
-    stats.successRate === null ? "—" : `${Math.round(stats.successRate * 100)}%`;
+    stats.successRate === null ? "â€”" : `${Math.round(stats.successRate * 100)}%`;
 
   return (
     <section className="space-y-6">
@@ -221,7 +221,7 @@ export default async function Home() {
                       {run.jobName}
                     </Link>
                     <span className="flex items-center gap-2 font-mono text-xs text-ink-muted">
-                      {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
+                      {run.httpStatus ?? "â€”"} Â· {formatDuration(run.durationMs)}
                       <span className={`rounded-full border px-2 py-0.5 ${TONE_CLASS[meta.tone]}`}>
                         {meta.label}
                       </span>

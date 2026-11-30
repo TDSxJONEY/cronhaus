@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createApi } from "../../lib/api.js";
+import { createDataSource } from  "../../lib/data-source.js";
 import { attemptLabel, errorLabel, formatDuration, formatTimestamp, truncateTarget } from "../../lib/format.js";
 import { ReplayButton } from "../components.js";
 
@@ -11,10 +11,8 @@ import { ReplayButton } from "../components.js";
  * one. The dead row is never touched, so the queue stays an audit trail of what
  * actually went wrong.
  */
-export const dynamic = "force-dynamic";
-
 export default async function DeadLetterPage() {
-  const api = createApi();
+  const api = createDataSource();
   const [jobs, runs] = await Promise.all([api.listJobs(), api.listRuns({ state: "dead" })]);
   const jobNames = new Map(jobs.items.map((job) => [job.id, job]));
   const dead = runs.items.filter((run) => run.state === "dead");

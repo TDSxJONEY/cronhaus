@@ -59,6 +59,8 @@ export interface Job {
   maxAttempts: number;
   backoff: { baseMs: number; factor: number; maxMs: number; jitter: "none" | "full" };
   concurrencyLimit: number;
+  /** Requests per second this job may make. Null means unpaced. */
+  rateLimitPerSecond: number | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -177,6 +179,11 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
     try {
       response = await fetch(`${root}${path}`, {
         ...init,
+        // Never cached: a dashboard showing a queue that stopped two minutes ago
+        // is worse than a slow one. This is also what makes live pages dynamic
+        // without a build-time `dynamic` export that a static export could not
+        // accept.
+        cache: "no-store",
         headers: {
           accept: "application/json",
           ...(init?.body === undefined ? {} : { "content-type": "application/json" }),

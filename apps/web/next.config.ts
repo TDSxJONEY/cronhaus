@@ -1,12 +1,19 @@
 import type { NextConfig } from "next";
 
+/**
+ * DEMO_MODE builds a static, read-only export (the resume-link move): it renders
+ * from fixtures instead of an API, so it can be deployed to a CDN with nothing
+ * behind it to attack. Everything else renders normally against the API.
+ */
+const demoMode = process.env.DEMO_MODE === "true";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Standalone output: the Docker image carries only what the server needs, not
-  // the whole node_modules tree the build produced.
-  output: "standalone",
-  // The API is the only external dependency the dashboard has; it is configured
-  // at build time so the same image can be pointed at a different backend.
+  // A static export has no server; a normal build keeps the standalone output the
+  // Docker image is built from.
+  output: demoMode ? "export" : "standalone",
+  // A static export cannot rewrite paths to a backend it does not have.
+  images: demoMode ? { unoptimized: true } : undefined,
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000",
   },

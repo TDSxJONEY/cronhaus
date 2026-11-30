@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createApi } from "../../../lib/api.js";
+import { createDataSource } from  "../../../lib/data-source.js";
+import { fixtureRouteIds } from "../../../lib/fixtures.js";
 import type { Run } from "../../../lib/api.js";
 import {
   attemptLabel,
@@ -17,7 +18,10 @@ import {
  * straight off the row rather than reconstructed from the job's current config.
  */
 
-export const dynamic = "force-dynamic";
+/** Only the fixture set is prerendered; a live stack has no fixed route list. */
+export function generateStaticParams(): { id: string }[] {
+  return fixtureRouteIds().runs.map((id) => ({ id }));
+}
 
 const TONE_CLASS: Record<string, string> = {
   pending: "text-ink-muted border-hairline-strong",
@@ -65,7 +69,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export default async function RunDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const api = createApi();
+  const api = createDataSource();
 
   let run: Run;
   try {

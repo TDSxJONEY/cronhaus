@@ -1,19 +1,19 @@
-import Link from "next/link";
-import { createApi } from "../../lib/api.js";
+﻿import Link from "next/link";
+import { createDataSource } from  "../../lib/data-source.js";
 import { formatDuration, formatRelative, formatTimestamp, truncateTarget } from "../../lib/format.js";
 
 /**
- * Jobs table — the screen an operator lands on.
+ * Jobs table â€” the screen an operator lands on.
  *
  * Rendered on the server against the API so the first paint is real data, and
  * refreshable so a queue that is draining can be watched. When the API is not
  * reachable the page says so plainly instead of rendering an empty table, which
  * would read as "no jobs".
  */
-export const dynamic = "force-dynamic";
+/** A static export has no API to revalidate against, so it renders as-is. */
 
 export default async function JobsPage() {
-  const api = createApi();
+  const api = createDataSource();
   let jobs: Awaited<ReturnType<typeof api.listJobs>>["items"] = [];
   let unreachable = false;
 
@@ -62,7 +62,7 @@ export default async function JobsPage() {
         <div className="rounded-lg border border-hairline bg-panel p-10 text-center">
           <p className="text-sm text-ink">No jobs yet.</p>
           <p className="mt-1 text-sm text-ink-muted">
-            Create one — a keep-alive ping against the built-in test sink is a good first.
+            Create one â€” a keep-alive ping against the built-in test sink is a good first.
           </p>
         </div>
       ) : (
@@ -98,10 +98,10 @@ export default async function JobsPage() {
                     ) : null}
                   </td>
                   <td className="px-4 font-mono text-xs text-ink-muted">
-                    {job.enabled ? formatRelative(job.nextRunAt) : "—"}
+                    {job.enabled ? formatRelative(job.nextRunAt) : "â€”"}
                   </td>
                   <td className="px-4">
-                    {/* A job's own state is its schedule being live or paused — the run
+                    {/* A job's own state is its schedule being live or paused â€” the run
                         states belong to runs, and reusing them here would tell an
                         operator something about a target that is not true. */}
                     <span
@@ -121,7 +121,7 @@ export default async function JobsPage() {
         </div>
       )}
       <p className="text-xs text-ink-muted">
-        Read at {formatTimestamp(new Date().toISOString())} — reload to re-read the queue.
+        Read at {formatTimestamp(new Date().toISOString())} â€” reload to re-read the queue.
       </p>
     </section>
   );

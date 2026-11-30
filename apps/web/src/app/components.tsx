@@ -1,79 +1,29 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { replayDeadRun, runJobNow } from "./actions.js";
+import dynamic from "next/dynamic";
+import type { ComponentProps } from "react";
+import { DEMO_MODE } from "../lib/data-source.js";
+import type { ActionButtons as ActionButtonsType } from "./action-buttons.js";
 
 /**
- * Replay button for the dead-letter queue.
+ * Dashboard buttons that mutate through server actions.
  *
- * The pending state uses `useTransition` so the button itself reports the wait,
- * and the router refresh that follows makes the server-rendered rows re-read —
- * including the row that just left the queue. A failure is stated next to the
- * button that caused it, where the operator is already looking.
+ * A static `DEMO_MODE` export cannot include server actions at all — a CDN has no
+ * server to run them — so the buttons are loaded through a dynamic boundary that
+ * the static build can drop entirely. The demo is read-only by design; offering a
+ * button that cannot work would be worse than not offering it.
  */
-export function ReplayButton({ runId }: { runId: string }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [failure, setFailure] = useState<string | null>(null);
+const ActionButtons = dynamic<ComponentProps<typeof ActionButtonsType>>(
+  () => import("./action-buttons.js").then((mod) => mod.ActionButtons),
+  { ssr: false },
+);
 
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          setFailure(null);
-          startTransition(async () => {
-            const result = await replayDeadRun(runId);
-            if (result.ok) {
-              router.refresh();
-              return;
-            }
-            setFailure(result.message);
-          });
-        }}
-        className="rounded-md border border-accent/40 px-2.5 py-1 font-mono text-xs text-accent hover:bg-accent/10 disabled:opacity-50"
-      >
-        {pending ? "Replaying…" : "Replay"}
-      </button>
-      {failure === null ? null : <span className="text-xs text-bad">{failure}</span>}
-    </div>
-  );
+export function ReplayButton({ runId }: { runId: string }) {
+  if (DEMO_MODE) return null;
+  return <ActionButtons kind="replay" id={runId} />;
 }
 
-/**
- * Run a job now, from its detail page.
- *
- * The button reports its own wait through a transition, and refreshes the
- * server-rendered runs table so the new row appears without a manual reload.
- */
 export function RunNowButton({ jobId }: { jobId: string }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [failure, setFailure] = useState<string | null>(null);
-
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          setFailure(null);
-          startTransition(async () => {
-            const result = await runJobNow(jobId);
-            if (result.ok) {
-              router.refresh();
-              return;
-            }
-            setFailure(result.message);
-          });
-        }}
-        className="rounded-md border border-hairline-strong px-3 py-1.5 text-sm text-ink hover:border-accent hover:text-accent disabled:opacity-50"
-      >
-        {pending ? "Starting…" : "Run now"}
-      </button>
-      {failure === null ? null : <span className="text-xs text-bad">{failure}</span>}
-    </div>
-  );
+  if (DEMO_MODE) return null;
+  return <ActionButtons kind="run-now" id={jobId} />;
 }
