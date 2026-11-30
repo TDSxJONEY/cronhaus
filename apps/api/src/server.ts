@@ -15,6 +15,7 @@ import { runsRoutes } from "./http/routes/runs.js";
 import { templatesRoutes } from "./http/routes/templates.js";
 import { hooksRoutes } from "./http/routes/hooks.js";
 import { apiKeysRoutes } from "./http/routes/api-keys.js";
+import { statsRoutes } from "./http/routes/stats.js";
 import { testSinkRoutes } from "./http/routes/test-sink.js";
 import { registerAuth } from "./auth/hook.js";
 
@@ -72,6 +73,9 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
 
   // Key management, behind auth like every other /v1 route.
   app.register(apiKeysRoutes, { pool: options.pool });
+
+  // Overview aggregates — one route, four questions, no new state.
+  app.register(statsRoutes, { pool: options.pool });
 
   return app;
 }
