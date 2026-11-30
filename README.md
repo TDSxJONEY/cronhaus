@@ -28,6 +28,21 @@ Delete them and the stack keeps working; set `SEED_DEMO=false` to skip the seed
 entirely. `SEED_DEMO` is idempotent: restarting the stack never duplicates the
 demo.
 
+## Share it without running it
+
+The dashboard has a second build mode that renders a fixed sample dataset into
+plain HTML and JavaScript — no server, no database, nothing to attack:
+
+```bash
+npm run build:demo -w @cronhaus/web    # writes apps/web/out
+```
+
+It is read-only by construction: a static host has no Node process for a write
+to run in, so the buttons are not hidden, they are not built. Drop the output on
+any static host (or `npx serve apps/web/out`) to share a link that always works
+and always shows the same numbers. See
+[RUN_LOCAL.md §8](RUN_LOCAL.md) for what a visitor can and cannot do.
+
 ### Pointing the dashboard at another API
 
 The API base URL is baked into the dashboard image at build time (Next inlines
