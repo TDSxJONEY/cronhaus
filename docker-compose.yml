@@ -45,6 +45,14 @@ services:
     ports:
       - "4000:4000"
     restart: unless-stopped
+    # The API is healthy when it can answer: the healthcheck hits the route the
+    # engine is behind, so a stack whose scheduler wedged still reports unhealthy.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
 
   web:
     build:

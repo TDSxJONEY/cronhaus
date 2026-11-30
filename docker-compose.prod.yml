@@ -1,0 +1,62 @@
+# Production overrides for Cronhaus.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Layered over the default file rather than replacing it: one service catalogue,
+# one place a route is defined. What changes for production:
+#
+#   - the demo seed is off. A production instance starts empty and honest.
+#   - Postgres is not published to the host.
+#   - resource limits are set, because an unbounded container on a shared VM is
+#     how the VM runs out of memory at 3am.
+#   - logging is capped so a chatty sink cannot fill the disk.
+#
+# It deliberately does NOT open the API to the internet: authentication does not
+# exist until v0.3, so publishing requires the SSH-tunnel approach in
+# docs/ORACLE_A1_RUNBOOK.md.
+
+services:
+  app:
+    environment:
+      # NODE_ENV and DATABASE_URL come from the base file; only the deltas are here.
+      SEED_DEMO: "false"
+      LOG_LEVEL: warn
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  postgres:
+    # The base file publishes no port either; this is explicit about it, because
+    # "why can't I psql in" is the first question after a production deploy.
+    ports: []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    environment:
+      NODE_ENV: production
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
