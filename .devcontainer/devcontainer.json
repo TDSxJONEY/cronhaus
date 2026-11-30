@@ -1,0 +1,22 @@
+{
+  "name": "Cronhaus",
+  "image": "mcr.microsoft.com/devcontainers/typescript:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "forwardPorts": [3000, 4000, 5432],
+  "portsAttributes": {
+    "3000": { "label": "Dashboard", "onAutoForward": "openBrowser" },
+    "4000": { "label": "API" },
+    "5432": { "label": "Postgres" }
+  },
+  "postCreateCommand": "npm install",
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["PROJECT_MEMORY.md", "README.md"]
+    }
+  }
+}
