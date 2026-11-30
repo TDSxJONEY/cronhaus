@@ -5,6 +5,7 @@
  * rows in and rows out. Schedule math is delegated to @cronhaus/core.
  */
 
+import { randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import { nextRunAt } from "@cronhaus/core";
 import type { BackoffPolicy, HttpMethod, ScheduleType } from "@cronhaus/core";
@@ -32,6 +33,8 @@ export interface JobRow {
   createdAt: Date;
   updatedAt: Date;
   rateLimitPerSecond: number | null;
+  /** The secret URL segment for inbound webhooks. Null for every other job. */
+  webhookToken: string | null;
 }
 
 interface RawJobRow {
@@ -55,6 +58,7 @@ interface RawJobRow {
   created_at: Date;
   updated_at: Date;
   rate_limit_per_second: string | number | null;
+  webhook_token: string | null;
 }
 
 export function toJobRow(row: RawJobRow): JobRow {
@@ -76,6 +80,7 @@ export function toJobRow(row: RawJobRow): JobRow {
     backoff: row.backoff,
     concurrencyLimit: row.concurrency_limit,
     rateLimitPerSecond: row.rate_limit_per_second === null ? null : Number(row.rate_limit_per_second),
+    webhookToken: row.webhook_token,
     version: row.version,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
@@ -122,9 +127,16 @@ const INSERT_COLUMNS = [
   "backoff",
   "concurrency_limit",
   "rate_limit_per_second",
+  "webhook_token",
 ] as const;
 
 export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobRow> {
+  // A webhook job is addressed by its token, so it gets one whether or not the
+  // caller thought to ask. It is URL-safe by construction: it becomes part of a
+  // public URL, and a token containing a slash would be a route nobody can
+  // address.
+  const webhookToken =
+    input.scheduleType === "webhook" ? randomBytes(18).toString("base64url") : null;
   const runAt = input.runAt === null ? null : new Date(input.runAt);
   const nextRunAtValue = computeNextRunAt({
     scheduleType: input.scheduleType,
@@ -151,6 +163,7 @@ export async function createJob(pool: Pool, input: JobCreateInput): Promise<JobR
     JSON.stringify(input.backoff),
     input.concurrencyLimit,
     input.rateLimitPerSecond ?? null,
+    webhookToken,
   ];
   const placeholders = values.map((_, index) => `$${index + 1}`).join(", ");
   const { rows } = await pool.query<RawJobRow>(

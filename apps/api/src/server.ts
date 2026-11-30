@@ -13,6 +13,7 @@ import { errorHandler, notFoundHandler } from "./http/errors.js";
 import { jobsRoutes } from "./http/routes/jobs.js";
 import { runsRoutes } from "./http/routes/runs.js";
 import { templatesRoutes } from "./http/routes/templates.js";
+import { hooksRoutes } from "./http/routes/hooks.js";
 import { testSinkRoutes } from "./http/routes/test-sink.js";
 
 export interface BuildServerOptions {
@@ -50,6 +51,10 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
   });
 
   app.register(templatesRoutes, { baseUrl: options.config.appBaseUrl });
+
+  // Inbound webhooks need no config beyond the pool: the token in the URL is the
+  // authentication, so there is no key to configure.
+  app.register(hooksRoutes, { pool: options.pool });
 
   return app;
 }
