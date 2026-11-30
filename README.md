@@ -91,9 +91,35 @@ job-board alerts, DSA revision reminders) as ready-to-post job payloads.
 
 ## Status
 
-v0.1 (core engine + operator surface) in progress — see the version checklist in
-PROJECT_MEMORY.md. Numbers in this README are structural claims only; measured
-performance figures arrive with the Stage 5 benchmarks.
+v0.1 (core engine + operator surface) complete — see the version checklist in
+PROJECT_MEMORY.md.
+
+## Measured performance
+
+Taken with `node bench/run.mjs` against `docker compose up` on a single node
+(4 CPU / 16 GB Linux container host), default configuration — 4 concurrent workers,
+1-second scheduler tick, Postgres 16, no Redis. These are **single-run numbers**;
+treat them as a shape, not a guarantee. Reproduce them with the stack running:
+
+```bash
+node bench/run.mjs
+```
+
+| Measurement | Result |
+|---|---|
+| `GET /v1/health` (HTTP floor) | ~5,600 req/s, p50 8 ms, p99 26 ms |
+| `GET /v1/runs?limit=50` (operator read path) | ~575 req/s, p50 86 ms, p99 179 ms |
+| `POST /v1/jobs` (write path: validation + insert) | ~403 req/s, p50 123 ms, p99 219 ms |
+| Queue drain: 50 jobs fired, executed, and recorded | 21 s total (2.3 runs/s) |
+
+The drain figure is the one that says something about Cronhaus, and it is
+deliberately unoptimised: it is bounded by the worker pool and the scheduler tick,
+not by the database. A single Postgres query (the `SKIP LOCKED` claim) is not what
+a run spends its time on — an HTTP call to the target is.
+
+A second run on a busier machine produced roughly a quarter of the health
+throughput; the drain rate varied similarly. Variance that large is the reason
+these are reported as a shape rather than a spec.
 
 ## License
 
