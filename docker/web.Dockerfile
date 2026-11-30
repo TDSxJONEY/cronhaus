@@ -14,6 +14,13 @@ WORKDIR /repo
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 
+# The demo build switches on DEMO_MODE=true, and Docker forwards the caller's
+# environment into the build — so anyone who ran `npm run build:demo` in the
+# same shell would otherwise build a read-only dashboard image without ever
+# being told. This image is the live one, so it says so explicitly rather than
+# inheriting whatever the shell happened to have set.
+ENV DEMO_MODE=
+
 COPY package.json package-lock.json ./
 COPY packages/core/package.json ./packages/core/
 COPY apps/web/package.json ./apps/web/

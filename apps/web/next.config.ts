@@ -53,7 +53,11 @@ const nextConfig: NextConfig = {
   images: demoMode ? { unoptimized: true } : undefined,
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000",
-    ...(demoMode ? { DEMO_MODE: "true" } : {}),
+    // The public name is what reaches the browser bundle, and the demo banner
+    // and the read-only buttons are client components — the browser has to know
+    // which build it is running. Next inlines only `NEXT_PUBLIC_*` client-side,
+    // so the plain name is for the server and this one is for everything.
+    ...(demoMode ? { NEXT_PUBLIC_DEMO_MODE: "true" } : {}),
   },
   webpack: (config, { dir }) => {
     // The rest of the monorepo compiles under NodeNext, where a relative import

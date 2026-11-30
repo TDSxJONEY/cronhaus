@@ -11,12 +11,30 @@
  */
 
 import { createApi, type CronhausApi, type Job, type Page, type Run, type Stats } from "./api.js";
-import { FIXTURE_JOBS, FIXTURE_RUNS, FIXTURE_STATS } from "./fixtures.js";
+import { FIXTURE_JOBS, FIXTURE_RUNS, FIXTURE_STATS, DEMO_NOW } from "./fixtures.js";
 
-export const DEMO_MODE = process.env.DEMO_MODE === "true";
+/**
+ * Set by `next.config.ts` through its `env` key.
+ *
+ * The public name is the one that reaches a browser bundle — the demo banner and
+ * the read-only buttons are client components, so the browser has to know which
+ * build it is running, and Next only inlines `NEXT_PUBLIC_*` client-side. The
+ * plain name covers the server side of the same build. Two names, one meaning,
+ * and the value is not a secret, which is the only reason either is acceptable.
+ */
+export const DEMO_MODE =
+  process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.DEMO_MODE === "true";
 
-/** `force-dynamic` is incompatible with a static export, so it is opt-in. */
-export const dynamic = DEMO_MODE ? undefined : ("force-dynamic" as const);
+/**
+ * The clock a page should render a relative time against.
+ *
+ * A static export is written once and read later, so a countdown against the
+ * reader's clock counts down to the build rather than to the sample schedule.
+ * Live stacks return `undefined`, which lets `formatRelative` use the real now.
+ */
+export function demoNow(): Date | undefined {
+  return DEMO_MODE ? DEMO_NOW : undefined;
+}
 
 /** Exported for the fixture tests: the same paging the API routes use. */
 export function paginate<T extends { id: string }>(
