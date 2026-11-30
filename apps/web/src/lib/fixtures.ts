@@ -16,7 +16,20 @@ import type { Job, Run, Stats } from "./api.js";
 /** Fixed reference time, so relative dates in a static export never drift. */
 const T0 = Date.parse("2026-11-29T12:00:00.000Z");
 const minutes = (n: number): string => new Date(T0 + n * 60_000).toISOString();
+const minutesAgo = (m: number): string => new Date(T0 - m * 60_000).toISOString();
 const hoursAgo = (n: number): string => new Date(T0 - n * 3_600_000).toISOString();
+
+/**
+ * "Now" for a static export, and the instant its sample data is as of.
+ *
+ * A page served from a CDN is written once and read days later, so a countdown
+ * rendered against the reader's clock counts down to the build, not to a fire
+ * time — the sample schedule would read as perpetually a day overdue. Passing
+ * the build-time clock keeps "in 0 min" true against the numbers on screen, and
+ * gives the page something honest to say instead of pretending.
+ */
+export const DEMO_NOW: Date = new Date(T0);
+export const FIXTURE_AS_OF: string = DEMO_NOW.toISOString();
 
 export const FIXTURE_JOBS: readonly Job[] = [
   {
@@ -31,7 +44,9 @@ export const FIXTURE_JOBS: readonly Job[] = [
     webhookToken: null,
     timezone: "UTC",
     runAt: null,
-    nextRunAt: minutes(0),
+    // Ahead of DEMO_NOW rather than equal to it: a countdown that reads "just
+    // now" looks broken, and the sample is meant to show a schedule that is live.
+    nextRunAt: minutes(2),
     enabled: true,
     timeoutMs: 30_000,
     maxAttempts: 5,
@@ -55,7 +70,7 @@ export const FIXTURE_JOBS: readonly Job[] = [
     webhookToken: null,
     timezone: "UTC",
     runAt: null,
-    nextRunAt: minutes(0),
+    nextRunAt: minutes(2),
     enabled: true,
     timeoutMs: 30_000,
     maxAttempts: 3,
@@ -79,7 +94,7 @@ export const FIXTURE_JOBS: readonly Job[] = [
     webhookToken: null,
     timezone: "UTC",
     runAt: null,
-    nextRunAt: minutes(0),
+    nextRunAt: minutes(2),
     enabled: true,
     timeoutMs: 3_000,
     maxAttempts: 2,
@@ -93,12 +108,19 @@ export const FIXTURE_JOBS: readonly Job[] = [
   },
 ];
 
+/**
+ * One finished run, `minutesAgo` minutes before DEMO_NOW.
+ *
+ * Newest first, the way the real list returns them, and entirely in the past:
+ * a trail that starts in the future reads as a lie the moment anyone looks at
+ * the timestamps.
+ */
 const run = (
   id: string,
   jobId: string,
   state: Run["state"],
   attempt: number,
-  ago: number,
+  minutesAgoValue: number,
   httpStatus: number | null,
   errorKind: string | null,
   errorMessage: string | null,
@@ -109,9 +131,9 @@ const run = (
   jobId,
   attempt,
   state,
-  scheduledFor: minutes(ago),
-  startedAt: minutes(ago),
-  finishedAt: minutes(ago),
+  scheduledFor: minutesAgo(minutesAgoValue),
+  startedAt: minutesAgo(minutesAgoValue),
+  finishedAt: minutesAgo(minutesAgoValue),
   leaseExpiresAt: null,
   lockedBy: null,
   durationMs,
@@ -120,29 +142,55 @@ const run = (
   responsePreview: preview,
   errorKind,
   errorMessage,
-  createdAt: minutes(ago),
+  createdAt: minutesAgo(minutesAgoValue),
 });
 
 export const FIXTURE_RUNS: readonly Run[] = [
   run("9f1c2d3e-0000-4000-8000-0000000000f1", FIXTURE_JOBS[0]!.id, "succeeded", 1, 4, 200, null, null, 41, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000f2", FIXTURE_JOBS[1]!.id, "dead", 3, 9, 503, "http_5xx", "target responded 503", 22, null),
-  run("9f1c2d3e-0000-4000-8000-0000000000f3", FIXTURE_JOBS[2]!.id, "dead", 2, 13, null, "timeout", "target did not respond within 3000ms", 3001, null),
-  run("9f1c2d3e-0000-4000-8000-0000000000f4", FIXTURE_JOBS[0]!.id, "succeeded", 1, 17, 200, null, null, 38, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000f5", FIXTURE_JOBS[1]!.id, "succeeded", 2, 21, 200, null, null, 57, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000f6", FIXTURE_JOBS[2]!.id, "dead", 2, 26, null, "timeout", "target did not respond within 3000ms", 2999, null),
-  run("9f1c2d3e-0000-4000-8000-0000000000f7", FIXTURE_JOBS[0]!.id, "succeeded", 1, 31, 200, null, null, 44, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000f8", FIXTURE_JOBS[1]!.id, "succeeded", 1, 37, 200, null, null, 61, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000f9", FIXTURE_JOBS[0]!.id, "succeeded", 1, 44, 200, null, null, 39, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000fa", FIXTURE_JOBS[2]!.id, "dead", 2, 51, null, "timeout", "target did not respond within 3000ms", 3000, null),
-  run("9f1c2d3e-0000-4000-8000-0000000000fb", FIXTURE_JOBS[0]!.id, "succeeded", 1, 58, 200, null, null, 47, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000fc", FIXTURE_JOBS[1]!.id, "succeeded", 1, 65, 200, null, null, 52, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000fd", FIXTURE_JOBS[0]!.id, "succeeded", 1, 72, 200, null, null, 40, '{"ok":true}'),
-  run("9f1c2d3e-0000-4000-8000-0000000000fe", FIXTURE_JOBS[1]!.id, "dead", 3, 79, 503, "http_5xx", "target responded 503", 19, null),
-  run("9f1c2d3e-0000-4000-8000-0000000000ff", FIXTURE_JOBS[0]!.id, "succeeded", 1, 86, 200, null, null, 43, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000f2", FIXTURE_JOBS[1]!.id, "dead", 3, 22, 503, "http_5xx", "target responded 503", 22, null),
+  run("9f1c2d3e-0000-4000-8000-0000000000f3", FIXTURE_JOBS[2]!.id, "dead", 2, 47, null, "timeout", "target did not respond within 3000ms", 3001, null),
+  run("9f1c2d3e-0000-4000-8000-0000000000f4", FIXTURE_JOBS[0]!.id, "succeeded", 1, 63, 200, null, null, 38, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000f5", FIXTURE_JOBS[1]!.id, "succeeded", 2, 95, 200, null, null, 57, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000f6", FIXTURE_JOBS[2]!.id, "dead", 2, 128, null, "timeout", "target did not respond within 3000ms", 2999, null),
+  run("9f1c2d3e-0000-4000-8000-0000000000f7", FIXTURE_JOBS[0]!.id, "succeeded", 1, 160, 200, null, null, 44, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000f8", FIXTURE_JOBS[1]!.id, "succeeded", 1, 198, 200, null, null, 61, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000f9", FIXTURE_JOBS[0]!.id, "succeeded", 1, 245, 200, null, null, 39, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000fa", FIXTURE_JOBS[2]!.id, "dead", 2, 300, null, "timeout", "target did not respond within 3000ms", 3000, null),
+  run("9f1c2d3e-0000-4000-8000-0000000000fb", FIXTURE_JOBS[0]!.id, "succeeded", 1, 355, 200, null, null, 47, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000fc", FIXTURE_JOBS[1]!.id, "succeeded", 1, 420, 200, null, null, 52, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000fd", FIXTURE_JOBS[0]!.id, "succeeded", 1, 500, 200, null, null, 40, '{"ok":true}'),
+  run("9f1c2d3e-0000-4000-8000-0000000000fe", FIXTURE_JOBS[1]!.id, "dead", 3, 590, 503, "http_5xx", "target responded 503", 19, null),
+  run("9f1c2d3e-0000-4000-8000-0000000000ff", FIXTURE_JOBS[0]!.id, "succeeded", 1, 690, 200, null, null, 43, '{"ok":true}'),
 ];
 
 const succeeded = FIXTURE_RUNS.filter((r) => r.state === "succeeded").length;
 const dead = FIXTURE_RUNS.filter((r) => r.state === "dead").length;
+
+/**
+ * Runs per hour, counted from the trail rather than written out by hand.
+ *
+ * The chart sits directly above the counts it claims to summarise, so a bucket
+ * that disagreed with the rows would be visible to anyone who looked. Counting
+ * them makes the disagreement impossible instead of hoping nobody checks.
+ */
+function hourBuckets(): Stats["buckets"] {
+  const counts = new Map<number, { succeeded: number; dead: number; inFlight: number }>();
+  for (const r of FIXTURE_RUNS) {
+    const elapsedMs = DEMO_NOW.getTime() - new Date(r.finishedAt ?? r.scheduledFor).getTime();
+    const hoursBack = Math.floor(elapsedMs / 3_600_000);
+    const bucket = counts.get(hoursBack) ?? { succeeded: 0, dead: 0, inFlight: 0 };
+    if (r.state === "succeeded") bucket.succeeded += 1;
+    if (r.state === "dead") bucket.dead += 1;
+    if (r.state === "running" || r.state === "pending") bucket.inFlight += 1;
+    counts.set(hoursBack, bucket);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([hoursBack, bucket]) => ({
+      hour: hoursAgo(hoursBack),
+      ...bucket,
+    }));
+}
 
 export const FIXTURE_STATS: Stats = {
   activeJobs: FIXTURE_JOBS.filter((job) => job.enabled).length,
@@ -151,15 +199,7 @@ export const FIXTURE_STATS: Stats = {
   terminal24h: succeeded + dead,
   successRate: succeeded / (succeeded + dead),
   deadLetterDepth: dead,
-  buckets: [
-    { hour: hoursAgo(23), succeeded: 3, dead: 1, inFlight: 0 },
-    { hour: hoursAgo(20), succeeded: 4, dead: 1, inFlight: 0 },
-    { hour: hoursAgo(16), succeeded: 5, dead: 0, inFlight: 0 },
-    { hour: hoursAgo(11), succeeded: 3, dead: 1, inFlight: 0 },
-    { hour: hoursAgo(6), succeeded: 3, dead: 1, inFlight: 0 },
-    { hour: hoursAgo(2), succeeded: 2, dead: 1, inFlight: 0 },
-    { hour: hoursAgo(0), succeeded: 1, dead: 0, inFlight: 0 },
-  ],
+  buckets: hourBuckets(),
   nextRuns: FIXTURE_JOBS.filter((job) => job.enabled && job.nextRunAt !== null).map((job) => ({
     id: job.id,
     name: job.name,

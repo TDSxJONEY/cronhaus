@@ -7,8 +7,15 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { FIXTURE_JOBS, FIXTURE_RUNS, FIXTURE_STATS, fixtureRouteIds } from "../fixtures.js";
-import { paginate } from "../data-source.js";
+import {
+  DEMO_NOW,
+  FIXTURE_AS_OF,
+  FIXTURE_JOBS,
+  FIXTURE_RUNS,
+  FIXTURE_STATS,
+  fixtureRouteIds,
+} from "../fixtures.js";
+import { DEMO_MODE, demoNow, paginate } from "../data-source.js";
 
 describe("demo fixtures", () => {
   it("tells the same three-job story the seed does", () => {
@@ -35,6 +42,26 @@ describe("demo fixtures", () => {
     expect(FIXTURE_STATS.activeJobs).toBe(FIXTURE_JOBS.filter((j) => j.enabled).length);
   });
 
+  it("charts the same runs the trail counts", () => {
+    // The chart sits above the cards it claims to summarise, so every bucket
+    // total has to add up to the trail — not most of them.
+    const chartedSucceeded = FIXTURE_STATS.buckets.reduce((sum, b) => sum + b.succeeded, 0);
+    const chartedDead = FIXTURE_STATS.buckets.reduce((sum, b) => sum + b.dead, 0);
+    expect(chartedSucceeded).toBe(FIXTURE_STATS.succeeded24h);
+    expect(chartedDead).toBe(FIXTURE_STATS.deadLetterDepth);
+    expect(FIXTURE_STATS.buckets.length).toBeGreaterThan(1);
+    // Oldest first, so the bars read left to right the way the live endpoint
+    // orders them — the chart has to read the same whichever source it drew from.
+    const hours = FIXTURE_STATS.buckets.map((b) => b.hour);
+    expect(hours).toEqual([...hours].sort());
+  });
+
+  it("lists the trail newest first, like the live log does", () => {
+    const times = FIXTURE_RUNS.map((r) => new Date(r.scheduledFor).getTime());
+    const sorted = [...times].sort((a, b) => b - a);
+    expect(times).toEqual(sorted);
+  });
+
   it("covers every end state an operator looks for", () => {
     const states = new Set(FIXTURE_RUNS.map((r) => r.state));
     expect(states).toEqual(new Set(["succeeded", "dead"]));
@@ -57,6 +84,33 @@ describe("demo fixtures", () => {
     for (const run of FIXTURE_RUNS) {
       expect(jobIds.has(run.jobId)).toBe(true);
     }
+  });
+
+  it("reads coherently against the clock it ships with", () => {
+    // Nothing in the log is in the demo's future, or the trail reads as a lie.
+    for (const run of FIXTURE_RUNS) {
+      expect(new Date(run.finishedAt ?? run.scheduledFor).getTime()).toBeLessThanOrEqual(
+        DEMO_NOW.getTime(),
+      );
+    }
+    // And the schedule is genuinely ahead of it, so the countdown is not "just now".
+    for (const job of FIXTURE_JOBS.filter((j) => j.enabled)) {
+      expect(new Date(job.nextRunAt!).getTime()).toBeGreaterThan(DEMO_NOW.getTime());
+    }
+  });
+
+  it("declares the instant the sample data is as of", () => {
+    expect(FIXTURE_AS_OF).toBe("2026-11-29T12:00:00.000Z");
+    expect(DEMO_NOW.getTime()).toBe(Date.parse(FIXTURE_AS_OF));
+  });
+});
+
+describe("the demo clock", () => {
+  it("hands a live stack the real clock, not a fixed one", () => {
+    // Under test the mode is off, which is exactly what production looks like
+    // outside a static export: formatRelative must see the real now.
+    expect(DEMO_MODE).toBe(false);
+    expect(demoNow()).toBeUndefined();
   });
 });
 
