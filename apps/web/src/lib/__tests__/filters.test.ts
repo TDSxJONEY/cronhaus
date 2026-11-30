@@ -8,7 +8,7 @@ import {
 
 describe("parseRunFilters", () => {
   it("defaults to everything, sorted newest first", () => {
-    expect(parseRunFilters({})).toEqual({ jobId: null, state: null, cursor: null, limit: LIMIT });
+    expect(parseRunFilters({})).toEqual({ jobId: null, state: null, cursor: null, q: null, limit: LIMIT });
   });
 
   it("reads a known state and drops an unknown one", () => {
@@ -25,10 +25,11 @@ describe("parseRunFilters", () => {
   });
 
   it("treats an empty string as absent", () => {
-    expect(parseRunFilters({ jobId: "", cursor: "", state: "" })).toEqual({
+    expect(parseRunFilters({ jobId: "", cursor: "", state: "", q: "" })).toEqual({
       jobId: null,
       state: null,
       cursor: null,
+      q: null,
       limit: LIMIT,
     });
   });
@@ -37,24 +38,32 @@ describe("parseRunFilters", () => {
     expect(parseRunFilters({ state: ["dead", "pending"] }).state).toBe("dead");
   });
 
+  it("reads a search term and keeps it in the round trip", () => {
+    expect(parseRunFilters({ q: "timeout" }).q).toBe("timeout");
+    expect(parseRunFilters({ q: "" }).q).toBeNull();
+    const params = toSearchParams({ jobId: null, state: null, cursor: null, q: "503", limit: LIMIT });
+    expect(params.get("q")).toBe("503");
+    expect(parseRunFilters(Object.fromEntries(params)).q).toBe("503");
+  });
+
   it("round-trips through toSearchParams", () => {
-    const filters = { jobId: "job-1", state: "dead" as const, cursor: "abc", limit: 10 };
+    const filters = { jobId: "job-1", state: "dead" as const, cursor: "abc", q: null, limit: 10 };
     const params = toSearchParams(filters);
     expect(parseRunFilters(Object.fromEntries(params))).toEqual(filters);
   });
 
   it("omits defaults from the query string so links stay clean", () => {
-    const params = toSearchParams({ jobId: null, state: null, cursor: null, limit: LIMIT });
+    const params = toSearchParams({ jobId: null, state: null, cursor: null, q: null, limit: LIMIT });
     expect(params.toString()).toBe("");
   });
 });
 
 describe("hasActiveFilters", () => {
   it("is false only for the unfiltered first page", () => {
-    expect(hasActiveFilters({ jobId: null, state: null, cursor: null, limit: LIMIT })).toBe(false);
-    expect(hasActiveFilters({ jobId: "j", state: null, cursor: null, limit: LIMIT })).toBe(true);
-    expect(hasActiveFilters({ jobId: null, state: "dead", cursor: null, limit: LIMIT })).toBe(true);
+    expect(hasActiveFilters({ jobId: null, state: null, cursor: null, q: null, limit: LIMIT })).toBe(false);
+    expect(hasActiveFilters({ jobId: "j", state: null, cursor: null, q: null, limit: LIMIT })).toBe(true);
+    expect(hasActiveFilters({ jobId: null, state: "dead", cursor: null, q: null, limit: LIMIT })).toBe(true);
     // Paging is not a filter: the clear button should not be offered mid-scroll.
-    expect(hasActiveFilters({ jobId: null, state: null, cursor: "abc", limit: LIMIT })).toBe(true);
+    expect(hasActiveFilters({ jobId: null, state: null, cursor: "abc", q: null, limit: LIMIT })).toBe(true);
   });
 });

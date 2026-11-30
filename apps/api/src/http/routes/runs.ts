@@ -21,6 +21,7 @@ const listRunsQuerySchema = z.object({
   ),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).max(256).nullish().default(null),
+  q: z.string().max(200).nullish().default(null),
 });
 
 export interface RunsRoutesOptions {
@@ -38,6 +39,7 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
         state: query.state as Parameters<typeof listRuns>[1]["state"],
         limit: query.limit,
         cursor: query.cursor,
+        q: query.q,
       });
       reply.send({ runs: page.items, nextCursor: page.nextCursor });
     } catch (error) {

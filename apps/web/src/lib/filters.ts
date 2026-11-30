@@ -19,6 +19,8 @@ export interface RunFilters {
   readonly state: RunState | null;
   readonly cursor: string | null;
   readonly limit: number;
+  /** Free-text search over the recorded failure detail. */
+  readonly q: string | null;
 }
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -39,6 +41,7 @@ export function parseRunFilters(params: SearchParams): RunFilters {
   const jobId = first(params.jobId);
   const rawLimit = first(params.limit);
   const cursor = first(params.cursor);
+  const q = first(params.q);
 
   let limit = LIMIT;
   if (rawLimit !== undefined && rawLimit !== "") {
@@ -52,6 +55,7 @@ export function parseRunFilters(params: SearchParams): RunFilters {
     jobId: jobId === undefined || jobId === "" ? null : jobId,
     state: state !== undefined && isRunState(state) ? state : null,
     cursor: cursor === undefined || cursor === "" ? null : cursor,
+    q: q === undefined || q === "" ? null : q,
     limit,
   };
 }
@@ -63,12 +67,15 @@ export function toSearchParams(filters: RunFilters): URLSearchParams {
   if (filters.state !== null) params.set("state", filters.state);
   if (filters.limit !== LIMIT) params.set("limit", String(filters.limit));
   if (filters.cursor !== null) params.set("cursor", filters.cursor);
+  if (filters.q !== null) params.set("q", filters.q);
   return params;
 }
 
 /** Whether a filter is anything other than "everything", for the clear button. */
 export function hasActiveFilters(filters: RunFilters): boolean {
-  return filters.jobId !== null || filters.state !== null || filters.cursor !== null;
+  return (
+    filters.jobId !== null || filters.state !== null || filters.cursor !== null || filters.q !== null
+  );
 }
 
 export { STATES };

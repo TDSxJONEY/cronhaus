@@ -306,21 +306,55 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("runs", () => {
   });
 
   describe("listRuns", () => {
+    const base = { jobId: null, state: null, limit: 10, cursor: null };
+
     it("filters by job and by state", async () => {
       const jobId = await makeJob(pool);
       const mine = await makeRun(pool, { jobId });
       await makeRun(pool); // a second job's run
 
-      const page = await listRuns(pool, { jobId, state: null, limit: 10, cursor: null });
+      const page = await listRuns(pool, { ...base, jobId });
       expect(page.items.map((r) => r.id)).toEqual([mine.id]);
 
-      const dead = await listRuns(pool, { jobId: null, state: "dead", limit: 10, cursor: null });
+      const dead = await listRuns(pool, { ...base, state: "dead" });
       expect(dead.items).toHaveLength(0);
+    });
+
+    it("searches the recorded failure detail", async () => {
+      const timedOut = await makeRun(pool);
+      await pool.query(
+        "update runs set error_kind = 'timeout', error_message = 'target did not respond within 3000ms' where id = $1",
+        [timedOut.id],
+      );
+      const unreachable = await makeRun(pool);
+      await pool.query(
+        "update runs set error_kind = 'network', error_message = 'connect ECONNREFUSED 127.0.0.1:1' where id = $1",
+        [unreachable.id],
+      );
+
+      const byKind = await listRuns(pool, { ...base, q: "timeout" });
+      expect(byKind.items.map((r) => r.id)).toEqual([timedOut.id]);
+
+      const byMessage = await listRuns(pool, { ...base, q: "ECONNREFUSED" });
+      expect(byMessage.items.map((r) => r.id)).toEqual([unreachable.id]);
+
+      // Case-insensitive and partial, because an operator types neither carefully.
+      const partial = await listRuns(pool, { ...base, q: "econn" });
+      expect(partial.items.map((r) => r.id)).toEqual([unreachable.id]);
+
+      const none = await listRuns(pool, { ...base, q: "no such failure" });
+      expect(none.items).toHaveLength(0);
+    });
+
+    it("treats an empty search as no search at all", async () => {
+      const run = await makeRun(pool);
+      const page = await listRuns(pool, { ...base, q: "   " });
+      expect(page.items.map((r) => r.id)).toEqual([run.id]);
     });
 
     it("rejects a malformed cursor", async () => {
       await expect(
-        listRuns(pool, { jobId: null, state: null, limit: 10, cursor: "!!!" })
+        listRuns(pool, { ...base, cursor: "!!!" })
       ).rejects.toThrow(CursorError);
     });
   });

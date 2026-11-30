@@ -325,6 +325,8 @@ export interface ListRunsFilter {
   readonly state: RunState | null;
   readonly limit: number;
   readonly cursor: string | null;
+  /** Optional free-text match over the recorded failure detail. */
+  readonly q?: string | null;
 }
 
 export interface ListRunsResult {
@@ -332,13 +334,23 @@ export interface ListRunsResult {
   readonly nextCursor: string | null;
 }
 
-/** Run history, newest first, filtered by job and state — the operator log. */
+/**
+ * Run history, newest first, filtered by job, state, and free text.
+ *
+ * The text search covers what the operator actually searches for — the error kind
+ * and the recorded failure detail — rather than the response preview, so a search
+ * for "timeout" finds runs that timed out by kind rather than only those that
+ * happened to echo the word back.
+ */
 export async function listRuns(pool: Pool, filter: ListRunsFilter): Promise<ListRunsResult> {
   const decoded = filter.cursor === null ? null : decodeCursor(filter.cursor);
   const { rows } = await pool.query<RawRunRow>(
     `select * from runs
       where ($1::uuid is null or job_id = $1)
         and ($2::text is null or state = $2)
+        and ($6::text is null or (
+              coalesce(error_kind, '') || ' ' || coalesce(error_message, '')
+            ) ilike '%' || $6 || '%')
         and ($3::timestamptz is null or (created_at, id) < ($3::timestamptz, $4::uuid))
       order by created_at desc, id desc
       limit $5`,
@@ -348,6 +360,7 @@ export async function listRuns(pool: Pool, filter: ListRunsFilter): Promise<List
       decoded?.createdAt ?? null,
       decoded?.id ?? null,
       filter.limit,
+      filter.q === undefined || filter.q === null || filter.q.trim() === "" ? null : filter.q.trim(),
     ],
   );
   const items = rows.map(toRunRow);

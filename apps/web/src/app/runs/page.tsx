@@ -41,6 +41,7 @@ export default async function RunsPage({
       ...(filters.jobId === null ? {} : { jobId: filters.jobId }),
       ...(filters.state === null ? {} : { state: filters.state }),
       ...(filters.cursor === null ? {} : { cursor: filters.cursor }),
+      ...(filters.q === null ? {} : { q: filters.q }),
     }),
   ]);
 
@@ -93,6 +94,18 @@ export default async function RunsPage({
               </option>
             ))}
           </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="q" className="block text-xs uppercase tracking-wide text-ink-muted">
+            Search
+          </label>
+          <input
+            id="q"
+            name="q"
+            defaultValue={filters.q ?? ""}
+            placeholder="timeout, 503, refused…"
+            className="w-56 rounded-md border border-hairline-strong bg-panel px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60"
+          />
         </div>
         <button
           type="submit"
