@@ -39,18 +39,19 @@ docker compose build --build-arg NEXT_PUBLIC_API_URL=http://your-api:4000 web
 
 ### Publishing it publicly
 
-The HTTPS profile is ready, but **authentication does not exist yet** — API keys
-are a v0.3 feature, and until they land the API accepts writes from anyone who can
-reach it. The profile is therefore provided for local end-to-end testing against
-a real domain, not for publishing:
+The HTTPS profile is ready, and now so is authentication. Set a key first:
 
 ```bash
-ACME_DOMAIN=cronhaus.duckdns.org docker compose --profile tls up
+API_KEYS=chk_your_key_here ACME_DOMAIN=cronhaus.duckdns.org docker compose --profile tls up
 ```
 
-Caddy terminates TLS for the domain and redirects HTTP to HTTPS. Do not point it
-at a real domain you care about until API keys ship; on your own machine, run
-without the profile.
+Caddy terminates TLS for the domain and redirects HTTP to HTTPS; the dashboard
+reads the same key from its environment and needs nothing else.
+
+**Do not expose an instance without `API_KEYS` set.** With a key, every route
+except `/v1/health`, `/v1/hooks/:token` and `/api/test-sink` requires one; without
+it the API writes to anyone who can reach it. Keys are stored as digests, shown
+once at creation, and revocable — see [RUN_LOCAL.md](RUN_LOCAL.md) §4c.
 
 ### Development
 
