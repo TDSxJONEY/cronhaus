@@ -9,7 +9,8 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "bench"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
