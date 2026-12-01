@@ -13,6 +13,11 @@ test("creates, pauses, and deletes a job through the dashboard", async ({ page }
   const name = `playwright smoke ${Date.now()}`;
   await page.goto("/jobs/new");
 
+  // The default a new job starts from must be sendable: prefilling a body while
+  // the default method is GET produced jobs whose every attempt failed with
+  // "Request with GET/HEAD method cannot have body" and landed in the DLQ.
+  await expect(page.getByLabel("Request body")).toHaveValue("");
+
   await page.getByLabel("Job name").fill(name);
   await page.getByLabel("Request URL").fill("http://app:4000/api/test-sink?status=200");
   await page.getByRole("button", { name: "Create job" }).click();

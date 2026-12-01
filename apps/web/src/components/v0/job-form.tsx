@@ -7,6 +7,7 @@ import { createJobAction, updateJobAction } from "../../app/actions.js";
 import { DEMO_MODE } from "../../lib/data-source.js";
 import type { Job } from "../../lib/api.js";
 import { formatTimestamp } from "../../lib/format.js";
+import { bodyMethodProblem, initialBodyText } from "../../lib/job-form-defaults.js";
 import { useV0Toast } from "./toast";
 
 /**
@@ -21,7 +22,6 @@ import { useV0Toast } from "./toast";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const;
 const DEFAULT_HEADERS = '{\n  "content-type": "application/json"\n}';
-const DEFAULT_BODY = '{\n  "source": "cronhaus"\n}';
 
 interface JobFormProps {
   job?: Job;
@@ -75,9 +75,7 @@ export function JobForm({ job, onDone }: JobFormProps) {
     if (job === undefined || Object.keys(job.headers).length === 0) return DEFAULT_HEADERS;
     return JSON.stringify(job.headers, null, 2);
   });
-  const [bodyText, setBodyText] = useState(() =>
-    job?.body === null || job?.body === undefined ? DEFAULT_BODY : JSON.stringify(job.body, null, 2),
-  );
+  const [bodyText, setBodyText] = useState(() => initialBodyText(job));
 
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -99,6 +97,11 @@ export function JobForm({ job, onDone }: JobFormProps) {
     const body = parseJsonBody(bodyText);
     if (body.error !== null) {
       setFieldErrors({ body: body.error });
+      return;
+    }
+    const bodyProblem = bodyMethodProblem(method, bodyText);
+    if (bodyProblem !== null) {
+      setFieldErrors({ body: bodyProblem });
       return;
     }
     if (scheduleType === "cron" && !cronValid) {
@@ -233,6 +236,9 @@ export function JobForm({ job, onDone }: JobFormProps) {
       <label>
         Request body
         <textarea rows={3} value={bodyText} onChange={(event) => setBodyText(event.target.value)} />
+        {bodyMethodProblem(method, bodyText) === null ? null : (
+          <small>The API will refuse a body on this method.</small>
+        )}
         {fieldErrors.body === undefined ? null : <small>{fieldErrors.body}</small>}
       </label>
 
