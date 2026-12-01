@@ -28,14 +28,18 @@ test("filters the run log by state and opens a run", async ({ page, viewport }) 
   // The state badge is the run link; the job name is a different destination.
   await rows.first().locator('a[href^="/runs/"]').first().click();
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Attempt/);
+  // Run detail leads with the attempt budget itself (`2/5`), not the word
+  // "Attempt" — the numbers are the operator's first question.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^\d+\/\d+$/);
 });
 
 test("reports a missing run as not found, not as an outage", async ({ page }) => {
   await page.goto("/runs/00000000-0000-0000-0000-000000000000");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
-  await expect(page.getByText("This job or run does not exist.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "This job or run does not exist" }),
+  ).toBeVisible();
+  await expect(page.getByText("deleted", { exact: false }).first()).toBeVisible();
 });
 
 test("does not overflow horizontally at a phone width", async ({ page, viewport }) => {

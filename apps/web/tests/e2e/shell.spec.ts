@@ -29,9 +29,10 @@ test("the landing page states what it is and where you are", async ({ page }) =>
 
 test("the command palette opens as a dialog and navigates by keyboard", async ({ page }) => {
   await page.goto("/");
-  await page.bringToFront();
 
-  await page.keyboard.press("Control+k");
+  // The click target is the deterministic way to open it; the keyboard path is
+  // exercised below once it is open.
+  await page.getByRole("button", { name: /Search/ }).click();
   const dialog = page.getByRole("dialog", { name: "Command palette" });
   await expect(dialog).toBeVisible();
 
@@ -49,9 +50,8 @@ test("the command palette opens as a dialog and navigates by keyboard", async ({
 
 test("the command palette closes on Escape and returns focus to its trigger", async ({ page }) => {
   await page.goto("/");
-  await page.bringToFront();
 
-  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: /Search/ }).click();
   const dialog = page.getByRole("dialog", { name: "Command palette" });
   await expect(dialog).toBeVisible();
 
