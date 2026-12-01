@@ -95,7 +95,7 @@ describe("createApi", () => {
     expect(await api.getJob(job.id)).toEqual(job);
   });
 
-  it("lists jobs and passes the cursor through", async () => {
+  it("lists jobs and passes the cursor through with a page size", async () => {
     let seenUrl = "";
     responder = (req, res) => {
       seenUrl = req.url ?? "";
@@ -103,19 +103,19 @@ describe("createApi", () => {
     };
     const api = createApi(baseUrl);
     const page = await api.listJobs("abc");
-    expect(seenUrl).toBe("/v1/jobs?cursor=abc");
+    expect(seenUrl).toBe("/v1/jobs?limit=25&cursor=abc");
     expect(page.nextCursor).toBe("abc");
     expect(page.items).toHaveLength(1);
   });
 
-  it("omits the query string when there is no cursor", async () => {
+  it("defaults the jobs page size explicitly", async () => {
     let seenUrl = "";
     responder = (req, res) => {
       seenUrl = req.url ?? "";
       res.writeHead(200).end(JSON.stringify({ jobs: [], nextCursor: null }));
     };
     await createApi(baseUrl).listJobs();
-    expect(seenUrl).toBe("/v1/jobs");
+    expect(seenUrl).toBe("/v1/jobs?limit=25");
   });
 
   it("sends json bodies with the right content type", async () => {
@@ -145,7 +145,37 @@ describe("createApi", () => {
       res.writeHead(200).end(JSON.stringify({ runs: [], nextCursor: null }));
     };
     await createApi(baseUrl).listRuns({ jobId: job.id, state: "dead" });
-    expect(seenUrl).toBe(`/v1/runs?jobId=${job.id}&state=dead`);
+    expect(seenUrl).toBe(`/v1/runs?jobId=${job.id}&state=dead&limit=25`);
+  });
+
+  it("forwards the search term and the requested page size, not the API defaults", async () => {
+    let seenUrl = "";
+    responder = (req, res) => {
+      seenUrl = req.url ?? "";
+      res.writeHead(200).end(JSON.stringify({ runs: [], nextCursor: null }));
+    };
+    await createApi(baseUrl).listRuns({ q: "timeout", limit: 50 });
+    expect(seenUrl).toBe("/v1/runs?limit=50&q=timeout");
+  });
+
+  it("clamps a page size outside the API bounds", async () => {
+    let seenUrl = "";
+    responder = (req, res) => {
+      seenUrl = req.url ?? "";
+      res.writeHead(200).end(JSON.stringify({ runs: [], nextCursor: null }));
+    };
+    await createApi(baseUrl).listRuns({ limit: 999 });
+    expect(seenUrl).toBe("/v1/runs?limit=100");
+  });
+
+  it("asks jobs for an explicit page size too", async () => {
+    let seenUrl = "";
+    responder = (req, res) => {
+      seenUrl = req.url ?? "";
+      res.writeHead(200).end(JSON.stringify({ jobs: [], nextCursor: null }));
+    };
+    await createApi(baseUrl).listJobs(null, 10);
+    expect(seenUrl).toBe("/v1/jobs?limit=10");
   });
 
   it("turns an API error envelope into a typed error with its details", async () => {

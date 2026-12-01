@@ -83,12 +83,31 @@ export interface Run {
   errorKind: string | null;
   errorMessage: string | null;
   createdAt: string;
+  /**
+   * The job this run belongs to, when the API joins it in.
+   *
+   * A client that joins page one of `/v1/jobs` on its own reads "deleted" for
+   * every job past that page, which is why this travels with the run instead.
+   */
+  jobName?: string | null;
+  /** The job's configured attempt budget, so `3/5` can be told from `3/3`. */
+  maxAttempts?: number | null;
 }
 
 export interface Page<T> {
   items: readonly T[];
   nextCursor: string | null;
 }
+
+/**
+ * The page size the dashboard asks for when a list does not say otherwise.
+ *
+ * The API has its own default, but a client that never states its intent can
+ * silently disagree with the pagination controls it renders — which is how a
+ * page size of 25 became a page size of 20 once before.
+ */
+export const DEFAULT_PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 100;
 
 export interface Stats {
   activeJobs: number;
@@ -131,12 +150,20 @@ export interface JobCreateInput {
 
 export interface CronhausApi {
   baseUrl: string;
-  listJobs(cursor?: string | null): Promise<Page<Job>>;
+  listJobs(cursor?: string | null, limit?: number): Promise<Page<Job>>;
   getJob(id: string): Promise<Job>;
   createJob(input: JobCreateInput): Promise<Job>;
   updateJob(id: string, patch: Partial<JobCreateInput>): Promise<Job>;
   deleteJob(id: string): Promise<void>;
-  listRuns(filter?: { jobId?: string; state?: Run["state"]; cursor?: string | null }): Promise<Page<Run>>;
+  listRuns(filter?: {
+    jobId?: string;
+    state?: Run["state"];
+    cursor?: string | null;
+    /** Explicit page size; omitted uses `DEFAULT_PAGE_SIZE`, never the API's. */
+    limit?: number;
+    /** Free-text match over the recorded failure detail. */
+    q?: string | null;
+  }): Promise<Page<Run>>;
   getRun(id: string): Promise<Run>;
   getStats(): Promise<{ stats: Stats }>;
   replayRun(id: string): Promise<Run>;
@@ -148,6 +175,12 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   if (typeof value !== "object" || value === null) return false;
   const body = value as { error?: unknown };
   return typeof body.error === "object" && body.error !== null && "code" in body.error;
+}
+
+/** A page size outside the API's bounds is a client bug, not a request to send. */
+function clampLimit(limit: number): number {
+  if (!Number.isInteger(limit)) return DEFAULT_PAGE_SIZE;
+  return Math.min(MAX_PAGE_SIZE, Math.max(1, limit));
 }
 
 /**
@@ -209,8 +242,8 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
 
   return {
     baseUrl: root,
-    async listJobs(cursor = null): Promise<Page<Job>> {
-      const query = cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+    async listJobs(cursor = null, limit = DEFAULT_PAGE_SIZE): Promise<Page<Job>> {
+      const query = `?limit=${clampLimit(limit)}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
       const body = await request<{ jobs: Job[]; nextCursor: string | null }>(`/v1/jobs${query}`);
       return { items: body.jobs, nextCursor: body.nextCursor };
     },
@@ -235,11 +268,24 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
     async deleteJob(id) {
       await request<null>(`/v1/jobs/${id}`, { method: "DELETE" });
     },
-    async listRuns(filter: { jobId?: string; state?: Run["state"]; cursor?: string | null } = {}): Promise<Page<Run>> {
+    async listRuns(
+      filter: {
+        jobId?: string;
+        state?: Run["state"];
+        cursor?: string | null;
+        limit?: number;
+        q?: string | null;
+      } = {},
+    ): Promise<Page<Run>> {
       const params = new URLSearchParams();
       if (filter.jobId) params.set("jobId", filter.jobId);
       if (filter.state) params.set("state", filter.state);
       if (filter.cursor) params.set("cursor", filter.cursor);
+      // Sent even at the default: a client that omits it inherits whatever the
+      // API happens to change its default to later.
+      params.set("limit", String(clampLimit(filter.limit ?? DEFAULT_PAGE_SIZE)));
+      const q = filter.q?.trim();
+      if (q !== undefined && q !== "") params.set("q", q);
       const query = params.toString();
       const body = await request<{ runs: Run[]; nextCursor: string | null }>(
         `/v1/runs${query === "" ? "" : `?${query}`}`,
