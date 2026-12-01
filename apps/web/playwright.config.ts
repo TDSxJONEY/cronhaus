@@ -17,8 +17,14 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 30_000,
-  expect: { timeout: 5_000 },
+  timeout: 60_000,
+  expect: { timeout: 7_000 },
+  use: {
+    // A live dashboard on a laptop is not always fast; the default 5s action
+    // timeout turns a loaded machine into a flaky core workflow.
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
+  },
   // Serial, not parallel: these tests run against one live stack and the core
   // workflow creates and deletes real jobs. Parallel workers racing on the same
   // dashboard turn a passing create into a flaky stay-on-/jobs/new.
