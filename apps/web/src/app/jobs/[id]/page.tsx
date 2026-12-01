@@ -7,7 +7,6 @@ import { LoadFailure } from "../../../lib/states.js";
 import { JobActions, RunNowButton } from "../../components.js";
 import { CopyButton } from "../../../components/copy-button";
 import {
-  Badge,
   ButtonLink,
   EmptyState,
   JobStateBadge,
@@ -28,7 +27,7 @@ import {
 } from "../../../lib/format.js";
 
 /**
- * Job detail — the configuration and the evidence in one place.
+ * Job detail — configuration and evidence in one place.
  *
  * The page answers three questions in order: what is this job, can I act on it,
  * and what has it actually done. The request each run sent is snapshotted at
@@ -73,6 +72,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         ? formatTimestamp(job.runAt)
         : "inbound webhook";
 
+  const backoff = `${job.backoff.baseMs / 1000}s ×${job.backoff.factor}, cap ${job.backoff.maxMs / 60000}m`;
+
   return (
     <section className="space-y-6">
       <PageHeader
@@ -85,10 +86,14 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             <span className="text-ink">{job.name}</span>
           </nav>
         }
+        eyebrow="Job"
         title={job.name}
         description={
-          <span className="font-mono text-xs">
-            {job.method} {truncateTarget(job.targetUrl, 64)}
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="num text-xs text-ink-muted">
+              {job.method} {truncateTarget(job.targetUrl, 72)}
+            </span>
+            <CopyButton value={job.targetUrl} label="Copy target" />
           </span>
         }
         actions={
@@ -99,52 +104,70 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         }
       />
 
-      <Panel>
-        <div className="flex flex-wrap items-center gap-3">
-          <JobStateBadge enabled={job.enabled} />
-          <span className="text-sm text-ink-muted">
-            {job.enabled ? "This job fires on its schedule." : "This job is paused and will not fire."}
-          </span>
-        </div>
-      </Panel>
-
-      <Panel title="Configuration">
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Schedule</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{scheduleValue}</dd>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">State</div>
+            <div className="mt-2">
+              <JobStateBadge enabled={job.enabled} />
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">
+              {job.enabled ? "This job fires on its schedule." : "This job is paused and will not fire."}
+            </p>
           </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Next run</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Next run</div>
+            <div className="num mt-2 text-xl text-ink">
               {job.enabled ? formatRelative(job.nextRunAt, demoNow()) : "—"}
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">The scheduler cursor, recomputed on changes.</p>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Attempts</div>
+            <div className="num mt-2 text-xl text-ink">up to {job.maxAttempts}</div>
+            <p className="mt-2 text-xs text-ink-muted">Retries wait {backoff}.</p>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Timeout</div>
+            <div className="num mt-2 text-xl text-ink">{formatDuration(job.timeoutMs)}</div>
+            <p className="mt-2 text-xs text-ink-muted">Per attempt, including DNS and TLS.</p>
+          </div>
+        </Panel>
+      </div>
+
+      <Panel title="Configuration" description="How this job fires and how hard it tries.">
+        <dl className="grid gap-x-8 gap-y-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Schedule</dt>
+            <dd className="num mt-1 text-sm text-ink">{scheduleValue}</dd>
+          </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Concurrency</dt>
+            <dd className="num mt-1 text-sm text-ink">{job.concurrencyLimit} at a time</dd>
+          </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Rate limit</dt>
+            <dd className="num mt-1 text-sm text-ink">
+              {job.rateLimitPerSecond === null ? "unpaced" : `${job.rateLimitPerSecond}/s`}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Attempts</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">up to {job.maxAttempts}</dd>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Version</dt>
+            <dd className="num mt-1 text-sm text-ink">v{job.version}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Timeout</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{formatDuration(job.timeoutMs)}</dd>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Created</dt>
+            <dd className="num mt-1 text-sm text-ink">{formatTimestamp(job.createdAt)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Backoff</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">
-              {job.backoff.baseMs / 1000}s ×{job.backoff.factor}, cap {job.backoff.maxMs / 60000}m
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Concurrency</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{job.concurrencyLimit} at a time</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Version</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">v{job.version}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Created</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{formatTimestamp(job.createdAt)}</dd>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Updated</dt>
+            <dd className="num mt-1 text-sm text-ink">{formatTimestamp(job.updatedAt)}</dd>
           </div>
         </dl>
       </Panel>
@@ -152,25 +175,24 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       {job.scheduleType === "webhook" && job.webhookToken !== null ? (
         <Panel
           title="Inbound webhook"
+          description="Anyone holding this URL can start a run, so treat it as a password."
           actions={<CopyButton value={`${api.baseUrl}/v1/hooks/${job.webhookToken}`} />}
         >
-          <p className="font-mono text-xs break-all text-ink">
+          <p className="num px-4 py-4 text-xs break-all text-ink">
             POST {api.baseUrl}/v1/hooks/{job.webhookToken}
           </p>
-          <p className="mt-2 text-xs text-ink-muted">
-            Anyone holding this URL can start a run, so treat it as a password. To make the
-            body tamper-proof as well, sign it and send{" "}
-            <code className="font-mono">X-Cronhaus-Signature: sha256=…</code> where the value is
-            the HMAC-SHA256 of the raw body, keyed with this same token.
+          <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
+            To make the body tamper-proof as well, sign it and send{" "}
+            <code className="font-mono">X-Cronhaus-Signature: sha256=…</code> where the value is the
+            HMAC-SHA256 of the raw body, keyed with this same token.
           </p>
         </Panel>
       ) : null}
 
       {job.alertWebhookUrl !== null ? (
-        <Panel title="Failure alerts">
-          <p className="text-xs text-ink">A run that exhausts its attempts is reported here:</p>
-          <p className="mt-1 font-mono text-xs break-all text-ink">{job.alertWebhookUrl}</p>
-          <p className="mt-2 text-xs text-ink-muted">
+        <Panel title="Failure alerts" description="Where a dead run is reported.">
+          <p className="num px-4 py-4 text-xs break-all text-ink">{job.alertWebhookUrl}</p>
+          <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
             At most once every 15 minutes while the job keeps dying. Set it with{" "}
             <code className="font-mono">PATCH /v1/jobs/{"<id>"}</code> or the environment variable{" "}
             <code className="font-mono">ALERT_WEBHOOK_URL</code>.
@@ -179,7 +201,16 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       ) : null}
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight">Runs</h2>
+        <PageHeader
+          title="Run history"
+          description="Every recorded attempt, newest first. Retries climb the attempt counter on the same run."
+          actions={
+            <ButtonLink href="/runs" variant="secondary" size="sm">
+              All runs
+            </ButtonLink>
+          }
+        />
+
         {runs.items.length === 0 ? (
           <EmptyState
             title="No runs yet"
@@ -187,46 +218,79 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             action={<RunNowButton jobId={job.id} />}
           />
         ) : (
-          <Table caption={`Run history for ${job.name}`}>
-            <thead>
-              <tr>
-                <Th>State</Th>
-                <Th>Attempt</Th>
-                <Th>HTTP</Th>
-                <Th>Duration</Th>
-                <Th>Error</Th>
-                <Th>Scheduled</Th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <Table caption={`Run history for ${job.name}`} className="hidden md:block">
+              <thead>
+                <tr>
+                  <Th>State</Th>
+                  <Th>Attempt</Th>
+                  <Th>HTTP</Th>
+                  <Th>Duration</Th>
+                  <Th>Error</Th>
+                  <Th>Scheduled</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.items.map((run) => (
+                  <tr key={run.id} className="border-b border-hairline transition-colors last:border-0 hover:bg-white/[0.025]">
+                    <Td>
+                      <Link href={`/runs/${run.id}`} className="hover:text-accent">
+                        <RunStateBadge state={run.state} />
+                      </Link>
+                    </Td>
+                    <Td className="num text-xs text-ink">
+                      {attemptLabel(run.attempt, run.maxAttempts ?? job.maxAttempts)}
+                    </Td>
+                    <Td className="num text-xs text-ink-muted">{run.httpStatus ?? "—"}</Td>
+                    <Td className="num text-xs text-ink-muted">{formatDuration(run.durationMs)}</Td>
+                    <Td className="text-xs">
+                      {run.errorKind === null ? (
+                        <span className="text-ink-faint">—</span>
+                      ) : (
+                        <span className="text-bad">{errorLabel(run.errorKind)}</span>
+                      )}
+                    </Td>
+                    <Td className="num text-xs text-ink-muted">{formatTimestamp(run.scheduledFor)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+
+            <ul className="space-y-3 md:hidden">
               {runs.items.map((run) => (
-                <tr key={run.id} className="border-b border-hairline hover:bg-white/2 last:border-0">
-                  <Td>
+                <li key={run.id} className="rounded-lg border border-hairline bg-surface p-4 shadow-panel">
+                  <div className="flex items-start justify-between gap-3">
                     <Link href={`/runs/${run.id}`} className="hover:text-accent">
                       <RunStateBadge state={run.state} />
                     </Link>
-                  </Td>
-                  <Td className="font-mono text-xs text-ink">
-                    {attemptLabel(run.attempt, run.maxAttempts ?? job.maxAttempts)}
-                  </Td>
-                  <Td className="font-mono text-xs text-ink-muted">{run.httpStatus ?? "—"}</Td>
-                  <Td className="font-mono text-xs text-ink-muted">
-                    {formatDuration(run.durationMs)}
-                  </Td>
-                  <Td className="text-xs">
-                    {run.errorKind === null ? (
-                      <span className="text-ink-muted">—</span>
-                    ) : (
-                      <span className="text-bad">{errorLabel(run.errorKind)}</span>
-                    )}
-                  </Td>
-                  <Td className="font-mono text-xs text-ink-muted">
-                    {formatTimestamp(run.scheduledFor)}
-                  </Td>
-                </tr>
+                    <span className="num text-xs text-ink-faint">{formatTimestamp(run.scheduledFor)}</span>
+                  </div>
+                  <dl className="mt-3 space-y-1.5 text-xs">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-faint">Attempt</dt>
+                      <dd className="num text-ink">
+                        {attemptLabel(run.attempt, run.maxAttempts ?? job.maxAttempts)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-faint">HTTP</dt>
+                      <dd className="num text-ink">{run.httpStatus ?? "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-faint">Duration</dt>
+                      <dd className="num text-ink">{formatDuration(run.durationMs)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-ink-faint">Error</dt>
+                      <dd className={run.errorKind === null ? "text-ink-faint" : "text-bad"}>
+                        {run.errorKind === null ? "—" : errorLabel(run.errorKind)}
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
               ))}
-            </tbody>
-          </Table>
+            </ul>
+          </>
         )}
       </div>
     </section>
