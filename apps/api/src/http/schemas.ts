@@ -92,6 +92,38 @@ const createDefaults = {
   enabled: z.boolean().default(true),
 };
 
+/** Methods that cannot carry a request body (RFC 9110 §9.3.1). */
+const BODYLESS_METHODS: readonly string[] = ["GET", "HEAD"];
+
+/**
+ * Why this method and this body cannot coexist, or null when they can.
+ *
+ * A body on a GET or HEAD is a contradiction rather than a preference: the
+ * runtime refuses to send it, so every attempt fails with "Request with
+ * GET/HEAD method cannot have body" and the run is retried into the
+ * dead-letter queue for a mistake that was fully visible when the job was
+ * written. Refuse it at the edge instead of burning the attempt budget on it.
+ */
+export function methodBodyConflict(method: string | undefined, body: unknown): string | null {
+  if (method === undefined || !BODYLESS_METHODS.includes(method)) return null;
+  if (body === null || body === undefined) return null;
+  return `a ${method} request cannot carry a body`;
+}
+
+function refineMethodBody(
+  value: { method?: string | undefined; body?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  // Only judged when the payload itself settles the method: a partial update
+  // carrying one half of the pair has to be checked against the stored job,
+  // which the PATCH route does.
+  if (value.method === undefined) return;
+  const conflict = methodBodyConflict(value.method, value.body);
+  if (conflict !== null) {
+    ctx.addIssue({ code: "custom", path: ["body"], message: conflict });
+  }
+}
+
 /** Cron + timezone must parse and resolve — croner surfaces a bad zone late. */
 function refineSchedule(value: {
   scheduleType: string;
@@ -136,7 +168,8 @@ function refineSchedule(value: {
 
 export const jobCreateSchema = z
   .object({ ...jobFields, ...createDefaults })
-  .superRefine(refineSchedule);
+  .superRefine(refineSchedule)
+  .superRefine(refineMethodBody);
 
 export const jobUpdateSchema = z
   .object(jobFields)
@@ -165,6 +198,8 @@ export const jobUpdateSchema = z
         ctx,
       );
     }
+
+    refineMethodBody(value, ctx);
   });
 
 export type JobCreateInput = z.output<typeof jobCreateSchema>;

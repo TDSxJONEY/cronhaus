@@ -91,6 +91,67 @@ describe("jobCreateSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("refuses a body on a method that cannot carry one", () => {
+    // Not a preference: the runtime drops the request whole, so every attempt
+    // fails and the run is retried into the dead-letter queue for a mistake
+    // that was visible at creation time.
+    const result = jobCreateSchema.safeParse({
+      name: "x",
+      targetUrl: "https://example.com",
+      cronExpression: "*/5 * * * *",
+      method: "GET",
+      body: { source: "cronhaus" },
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.join(".") === "body");
+      expect(issue?.message).toBe("a GET request cannot carry a body");
+    }
+
+    expect(
+      jobCreateSchema.safeParse({
+        name: "x",
+        targetUrl: "https://example.com",
+        cronExpression: "*/5 * * * *",
+        method: "HEAD",
+        body: { source: "cronhaus" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("keeps a body on every method that can carry one", () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const result = jobCreateSchema.safeParse({
+        name: "x",
+        targetUrl: "https://example.com",
+        cronExpression: "*/5 * * * *",
+        method,
+        body: { source: "cronhaus" },
+      });
+      expect(result.success).toBe(true);
+    }
+  });
+
+  it("still accepts a bodiless GET and HEAD job", () => {
+    expect(
+      jobCreateSchema.safeParse({
+        name: "x",
+        targetUrl: "https://example.com",
+        cronExpression: "*/5 * * * *",
+        method: "GET",
+      }).success,
+    ).toBe(true);
+    expect(
+      jobCreateSchema.safeParse({
+        name: "x",
+        targetUrl: "https://example.com",
+        cronExpression: "*/5 * * * *",
+        method: "HEAD",
+        body: null,
+      }).success,
+    ).toBe(true);
+  });
+
   it("enforces the migration's bounds", () => {
     expect(
       jobCreateSchema.safeParse({
@@ -135,5 +196,18 @@ describe("jobUpdateSchema", () => {
     expect(
       jobUpdateSchema.safeParse({ runAt: future, scheduleType: "once" }).success,
     ).toBe(true);
+  });
+
+  it("judges the method/body pair only when the patch settles the method", () => {
+    // A patch carrying the method can be judged on its own.
+    expect(
+      jobUpdateSchema.safeParse({ method: "GET", body: { a: 1 } }).success,
+    ).toBe(false);
+    expect(jobUpdateSchema.safeParse({ method: "POST", body: { a: 1 } }).success).toBe(true);
+
+    // A patch carrying only half the pair cannot: the stored method decides,
+    // and the PATCH route merges it before writing.
+    expect(jobUpdateSchema.safeParse({ body: { a: 1 } }).success).toBe(true);
+    expect(jobUpdateSchema.safeParse({ method: "GET" }).success).toBe(true);
   });
 });

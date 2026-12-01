@@ -243,6 +243,41 @@ describe.skipIf(!TEST_DATABASE_URL)("job repository and CRUD routes", () => {
       await server.close();
     });
 
+    it("refuses a body-only patch against a job whose method cannot carry one", async () => {
+      // The schema cannot judge this on its own — only half the pair is in the
+      // payload — so the route merges it with the stored method and refuses the
+      // combination rather than storing a job every attempt would fail.
+      const created = await createJob(pool, cronJob); // cronJob is a GET
+      const server = app();
+
+      const rejected = await server.inject({
+        method: "PATCH",
+        url: `/v1/jobs/${created.id}`,
+        payload: { body: { source: "cronhaus" } },
+      });
+      expect(rejected.statusCode).toBe(400);
+      const error = rejected.json();
+      expect(error.error.code).toBe("invalid_request");
+      expect(error.error.details).toEqual([
+        { path: "body", message: "a GET request cannot carry a body" },
+      ]);
+
+      // The stored job was left alone.
+      expect((await getJob(pool, created.id))!.body).toBeNull();
+
+      // Naming the method in the same patch makes it acceptable, because the
+      // pair is then one the target can actually receive.
+      const accepted = await server.inject({
+        method: "PATCH",
+        url: `/v1/jobs/${created.id}`,
+        payload: { method: "POST", body: { source: "cronhaus" } },
+      });
+      expect(accepted.statusCode).toBe(200);
+      expect(accepted.json().job.body).toEqual({ source: "cronhaus" });
+      expect(accepted.json().job.method).toBe("POST");
+      await server.close();
+    });
+
     it("answers GET /v1/health and unknown routes in the envelope", async () => {
       const server = app();
       const health = await server.inject({ method: "GET", url: "/v1/health" });

@@ -15,7 +15,7 @@ import {
 } from "../../db/jobs.js";
 import { IDEMPOTENCY_HEADER, runNow } from "../../db/run-now.js";
 import { CursorError } from "../../db/cursor.js";
-import { jobCreateSchema, jobUpdateSchema, uuidSchema } from "../schemas.js";
+import { jobCreateSchema, jobUpdateSchema, methodBodyConflict, uuidSchema } from "../schemas.js";
 import { sendApiError } from "../errors.js";
 
 const listQuerySchema = z.object({
@@ -63,6 +63,23 @@ export const jobsRoutes: FastifyPluginAsync<JobsRoutesOptions> = async (app, opt
   app.patch<{ Params: { id: string } }>("/v1/jobs/:id", async (request, reply) => {
     const id = uuidSchema.parse(request.params.id);
     const input = jobUpdateSchema.parse(request.body);
+    // A body with no method leaves half the question unanswered, so the schema
+    // cannot judge it. Check the pair the stored job plus this patch produces,
+    // rather than storing a job whose every attempt is guaranteed to fail.
+    if (input.body !== undefined && input.method === undefined) {
+      const existing = await getJob(pool, id);
+      if (existing === null) {
+        sendApiError(reply, 404, "not_found", `job ${id} not found`);
+        return;
+      }
+      const conflict = methodBodyConflict(existing.method, input.body);
+      if (conflict !== null) {
+        sendApiError(reply, 400, "invalid_request", "Request validation failed", [
+          { path: "body", message: conflict },
+        ]);
+        return;
+      }
+    }
     const job = await updateJob(pool, id, input);
     if (job === null) {
       sendApiError(reply, 404, "not_found", `job ${id} not found`);
