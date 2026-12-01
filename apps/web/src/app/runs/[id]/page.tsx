@@ -6,13 +6,17 @@ import { fixtureRouteIds } from "../../../lib/fixtures.js";
 import { LoadFailure } from "../../../lib/states.js";
 import { ReplayButton } from "../../components.js";
 import { CopyButton } from "../../../components/copy-button";
+import { CodeBlock, isJson, payloadText } from "../../../components/code-block";
 import {
   Alert,
+  Badge,
   ButtonLink,
+  EmptyState,
   PageHeader,
   Panel,
   RunStateBadge,
 } from "../../../components/ui";
+import { ArrowRightIcon, CheckIcon, ReplayIcon } from "../../../components/icons";
 import type { Run } from "../../../lib/api.js";
 import {
   attemptLabel,
@@ -22,15 +26,14 @@ import {
 } from "../../../lib/format.js";
 
 /**
- * Run detail — the audit trail for one execution.
+ * Run detail — the execution inspector.
  *
- * What was sent, what came back, how long it took, and why it failed. These are
- * the four things an operator needs when a job misbehaves, and they are read
- * straight off the row rather than reconstructed from the job's current config.
- * The request was fixed when the run was created, so a job edited since does not
- * change what an earlier attempt sent.
- *
- * JSON is parsed with `JSON.parse` and rendered as text, never injected as HTML.
+ * This is the page an operator opens when something broke, so it is organised as
+ * an investigation rather than a dump: what was attempted, what happened, what
+ * was sent, what came back, and what to do about it. Request and response are
+ * read from the run's own snapshot, never reconstructed from the job's current
+ * configuration — a job edited since does not change what an earlier attempt
+ * sent.
  */
 
 /** Only the fixture set is prerendered; a live stack has no fixed route list. */
@@ -40,29 +43,58 @@ export function generateStaticParams(): { id: string }[] {
 
 export const dynamic = "force-dynamic";
 
-/** Render a structured value as indented text, or a readable fallback. */
-function pretty(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return String(value);
-  }
-}
-
-/**
- * A stored response preview, pretty-printed when the target sent JSON.
- *
- * The preview is capped at a configured byte limit, so text is final: there is
- * no re-fetch behind it to complete a truncated body.
- */
-function formatPreview(preview: string | null): string {
-  if (preview === null) return "No response recorded.";
-  try {
-    return JSON.stringify(JSON.parse(preview), null, 2);
-  } catch {
-    return preview;
+/** A plain-language explanation of why an attempt failed. */
+function failureExplanation(run: Run): { title: string; detail: string } {
+  const status = run.httpStatus === null ? "—" : String(run.httpStatus);
+  switch (run.errorKind) {
+    case "timeout":
+      return {
+        title: "The target did not answer in time",
+        detail:
+          "The request was sent and the target stayed open until the timeout elapsed. Check whether the endpoint is slow, blocked, or waiting on a dependency.",
+      };
+    case "dns":
+      return {
+        title: "The target host could not be resolved",
+        detail:
+          "DNS lookup failed. The host may be misspelled, private to another network, or no longer published.",
+      };
+    case "network":
+      return {
+        title: "The connection to the target failed",
+        detail:
+          "The request never completed at the network level. The host may be down, refusing connections, or unreachable from this deployment.",
+      };
+    case "http_5xx":
+      return {
+        title: `The target failed with ${status}`,
+        detail:
+          "The target answered, but with a server error. The request reached it; the failure is on the target's side.",
+      };
+    case "http_4xx":
+      return {
+        title: `The target rejected the request with ${status}`,
+        detail:
+          "The target answered and refused the request. A 404 usually means the path is wrong for this method; 401 and 403 mean credentials or permissions.",
+      };
+    case "invalid_url":
+      return {
+        title: "The target URL is not fetchable",
+        detail:
+          "Only absolute http(s) URLs can be fetched. This is a configuration error, not a target failure.",
+      };
+    case "aborted":
+      return {
+        title: "The attempt was aborted before it finished",
+        detail:
+          "The worker stopped while the request was in flight. No outcome was recorded for this attempt.",
+      };
+    default:
+      return {
+        title: "The attempt failed",
+        detail:
+          "The target did not return a usable outcome. The recorded detail below is what the worker observed.",
+      };
   }
 }
 
@@ -88,17 +120,13 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
   const headers = snapshot ? snapshot.headers : null;
   const body = snapshot ? snapshot.body : null;
 
-  const requestText = target === null && method === null && headers === null && body === null
-    ? "No snapshot recorded for this run."
-    : [
-        `${method ?? "—"} ${target ?? "—"}`,
-        "",
-        `Headers: ${pretty(headers)}`,
-        "",
-        `Body: ${pretty(body)}`,
-      ].join("\n");
-
-  const responseText = formatPreview(run.responsePreview);
+  const maxAttempts = run.maxAttempts ?? run.attempt;
+  const attemptText = attemptLabel(run.attempt, maxAttempts);
+  const isDead = run.state === "dead";
+  const failed = run.errorKind !== null || run.errorMessage !== null || isDead;
+  const explanation = failed ? failureExplanation(run) : null;
+  const requestText = `${method ?? "—"} ${target ?? "—"}`;
+  const responseText = payloadText(run.responsePreview);
 
   return (
     <section className="space-y-6">
@@ -109,76 +137,149 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
               Runs
             </Link>
             <span className="px-2">/</span>
-            <span className="text-ink">
-              {run.maxAttempts === null || run.maxAttempts === undefined
-                ? `Attempt ${run.attempt}`
-                : `Attempt ${run.attempt} of ${run.maxAttempts}`}
-            </span>
+            <span className="text-ink">Attempt {run.attempt}</span>
           </nav>
         }
-        title={
-          run.maxAttempts === null || run.maxAttempts === undefined
-            ? `Attempt ${run.attempt}`
-            : `Attempt ${run.attempt} of ${run.maxAttempts}`
-        }
+        eyebrow="Run"
+        title={attemptText}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <RunStateBadge state={run.state} />
-            <span className="font-mono text-xs">
-              scheduled {formatTimestamp(run.scheduledFor)}
+            <span className="num text-xs text-ink-muted">
+              {run.httpStatus === null ? "no HTTP status" : `HTTP ${run.httpStatus}`} ·{" "}
+              {formatDuration(run.durationMs)}
             </span>
           </span>
         }
         actions={
           <>
-            {run.state === "dead" ? <ReplayButton runId={run.id} /> : null}
-            <ButtonLink href={`/jobs/${run.jobId}`} variant="secondary">
+            {isDead ? (
+              <ReplayButton runId={run.id} />
+            ) : null}
+            <ButtonLink href={`/jobs/${run.jobId}`} variant="secondary" size="sm" icon={<ArrowRightIcon className="h-3.5 w-3.5" />}>
               Open job
             </ButtonLink>
           </>
         }
       />
 
-      <Panel
-        title="Summary"
-        actions={
-          <span className="font-mono text-xs text-ink-muted">
-            {formatDuration(run.durationMs)}
-          </span>
-        }
-      >
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+      {explanation === null ? null : (
+        <Alert
+          tone={isDead ? "bad" : "warn"}
+          title={explanation.title}
+          role={isDead ? "alert" : "status"}
+        >
+          <div className="space-y-2">
+            <p>{explanation.detail}</p>
+            {run.errorMessage === null ? null : (
+              <p className="num text-xs text-ink-muted">Recorded detail: {run.errorMessage}</p>
+            )}
+            <p className="text-xs text-ink-faint">
+              {isDead
+                ? `Attempt ${run.attempt} of ${maxAttempts} exhausted the retry budget. Replaying starts a new run from the same request; this row stays as the audit trail.`
+                : `This attempt failed; if ${maxAttempts > 1 ? `up to ${maxAttempts} attempts` : "one attempt"} remain, the backoff schedule decides when it retries.`}
+            </p>
+          </div>
+        </Alert>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Attempt</div>
+            <div className="num mt-2 text-xl text-ink">{attemptText}</div>
+            <p className="mt-2 text-xs text-ink-muted">
+              {isDead ? "Retries exhausted" : run.state === "pending" ? "Waiting to be claimed" : "Attempt recorded"}
+            </p>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Duration</div>
+            <div className="num mt-2 text-xl text-ink">{formatDuration(run.durationMs)}</div>
+            <p className="mt-2 text-xs text-ink-muted">From claim to outcome.</p>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Scheduled</div>
+            <div className="num mt-2 text-sm text-ink">{formatTimestamp(run.scheduledFor)}</div>
+            <p className="mt-2 text-xs text-ink-muted">When the run became due.</p>
+          </div>
+        </Panel>
+        <Panel>
+          <div className="p-4">
+            <div className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Finished</div>
+            <div className="num mt-2 text-sm text-ink">{formatTimestamp(run.finishedAt)}</div>
+            <p className="mt-2 text-xs text-ink-muted">
+              {run.startedAt === null ? "No start recorded" : `started ${formatTimestamp(run.startedAt)}`}
+            </p>
+          </div>
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel
+          title="Request sent"
+          description="Captured when the run was created, not read from the job's current config."
+          actions={<CopyButton value={requestText} label="Copy request" />}
+        >
+          <div className="border-b border-hairline px-4 py-3">
+            <div className="num text-sm break-all text-ink">
+              <span className="text-accent">{method ?? "—"}</span> {target ?? "—"}
+            </div>
+          </div>
+          <div className="grid gap-4 px-4 py-3 sm:grid-cols-2">
+            <div>
+              <h3 className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Headers</h3>
+              <CodeBlock value={headers} emptyLabel="No headers recorded." className="text-xs" />
+            </div>
+            <div>
+              <h3 className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Body</h3>
+              <CodeBlock value={body} emptyLabel="No body recorded." className="text-xs" />
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Response received"
+          description="What the target actually returned, up to the configured preview cap."
+          actions={<CopyButton value={responseText} label="Copy response" />}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
+            <Badge tone={run.httpStatus !== null && run.httpStatus >= 400 ? "bad" : "ok"}>
+              {run.httpStatus === null ? "no response" : `HTTP ${run.httpStatus}`}
+            </Badge>
+            <span className="num text-xs text-ink-muted">{formatDuration(run.durationMs)}</span>
+          </div>
+          <CodeBlock
+            value={run.responsePreview}
+            emptyLabel="No response recorded."
+            className="max-h-[26rem]"
+          />
+          {run.responsePreview !== null && run.responsePreview.length > 1900 ? (
+            <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
+              Preview capped at the configured byte limit — the full response is not stored.
+            </p>
+          ) : null}
+          {!isJson(run.responsePreview) && responseText.trim() !== "" ? (
+            <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
+              Shown verbatim. If the target returned HTML rather than JSON, the run log stores it as
+              text and never renders it.
+            </p>
+          ) : null}
+        </Panel>
+      </div>
+
+      <Panel title="Execution details" description="Lease and ownership, for diagnosing a stolen or reclaimed run.">
+        <dl className="grid gap-x-8 gap-y-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Attempt</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">
-              {attemptLabel(run.attempt, run.maxAttempts ?? run.attempt)}
-            </dd>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Run id</dt>
+            <dd className="num mt-1 text-sm text-ink">{run.id}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">HTTP status</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">
-              {run.httpStatus === null ? "—" : run.httpStatus}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Started</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{formatTimestamp(run.startedAt)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Finished</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{formatTimestamp(run.finishedAt)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Lease expires</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{formatTimestamp(run.leaseExpiresAt)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Locked by</dt>
-            <dd className="mt-0.5 font-mono text-xs text-ink">{run.lockedBy ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-ink-muted">Job</dt>
-            <dd className="mt-0.5 text-xs text-ink">
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Job</dt>
+            <dd className="mt-1 text-sm text-ink">
               {run.jobName === null || run.jobName === undefined ? (
                 <Link href={`/jobs/${run.jobId}`} className="hover:text-accent">
                   {run.jobId.slice(0, 8)}…
@@ -190,41 +291,54 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
               )}
             </dd>
           </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Lease expires</dt>
+            <dd className="num mt-1 text-sm text-ink">{formatTimestamp(run.leaseExpiresAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Locked by</dt>
+            <dd className="num mt-1 text-sm text-ink">{run.lockedBy ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Created</dt>
+            <dd className="num mt-1 text-sm text-ink">{formatTimestamp(run.createdAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-2xs font-medium uppercase tracking-[0.16em] text-ink-faint">Outcome</dt>
+            <dd className="mt-1 text-sm text-ink">
+              {failed ? (
+                <span className="inline-flex items-center gap-1.5 text-bad">
+                  <ArrowRightIcon className="h-3.5 w-3.5" />
+                  {errorLabel(run.errorKind)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-ok">
+                  <CheckIcon className="h-3.5 w-3.5" />
+                  success
+                </span>
+              )}
+            </dd>
+          </div>
         </dl>
       </Panel>
 
-      {run.errorKind !== null || run.errorMessage !== null ? (
-        <Alert tone="bad">
-          <p className="font-medium">{errorLabel(run.errorKind)}</p>
-          {run.errorMessage === null ? null : (
-            <p className="mt-1 font-mono text-xs text-ink-muted">{run.errorMessage}</p>
-          )}
-        </Alert>
+      {isDead ? (
+        <EmptyState
+          title="This run is in the dead-letter queue"
+          description="Replay inserts a new run from the same request snapshot. The failed row stays exactly as it is, so the audit trail shows both what went wrong and what was retried."
+          action={<ReplayButton runId={run.id} />}
+        />
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Request sent"
-          actions={<CopyButton value={requestText} label="Copy request" />}
+      <div className="flex justify-end">
+        <ButtonLink
+          href="/runs"
+          variant="secondary"
+          size="sm"
+          icon={<ReplayIcon className="h-3.5 w-3.5" />}
         >
-          <pre className="font-mono text-xs whitespace-pre-wrap break-all text-ink">
-            {requestText}
-          </pre>
-        </Panel>
-
-        <Panel
-          title="Response received"
-          actions={<CopyButton value={responseText} label="Copy response" />}
-        >
-          <pre className="font-mono text-xs whitespace-pre-wrap break-all text-ink">
-            {responseText}
-          </pre>
-          {run.responsePreview !== null && run.responsePreview.length > 1900 ? (
-            <p className="mt-2 text-xs text-ink-muted">
-              Preview capped at the configured byte limit — the full response is not stored.
-            </p>
-          ) : null}
-        </Panel>
+          Back to all runs
+        </ButtonLink>
       </div>
     </section>
   );
