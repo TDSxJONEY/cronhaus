@@ -14,9 +14,10 @@ import {
   RunStateBadge,
   StatCard,
 } from "../components/ui";
+import { ArrowRightIcon, ReplayIcon } from "../components/icons";
 
 /**
- * Overview — the operator's first screen.
+ * Overview — the operator's command center.
  *
  * It answers "what needs my attention" before it answers "how much traffic was
  * there". A dead-letter depth above zero is the only number on this page that
@@ -53,30 +54,34 @@ export default async function Home() {
   return (
     <section className="space-y-6">
       <PageHeader
+        eyebrow="Command center"
         title="Overview"
         description="Every job runs with proof, or lands in the dead-letter queue."
       />
 
       {hasAttention ? (
-        <Alert tone="bad" role="status">
+        <Alert
+          tone="bad"
+          role="status"
+          title={`${deadCount} run${deadCount === 1 ? "" : "s"} exhausted retries and await replay`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-medium">
-                {deadCount} run{deadCount === 1 ? "" : "s"} exhausted retries and await replay
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">
-                Replaying inserts a new run; the dead row stays as the audit trail of what went
-                wrong.
-              </p>
-            </div>
-            <ButtonLink href="/dead-letter" variant="primary">
+            <p className="max-w-prose text-sm text-ink-muted">
+              Replaying inserts a new run; the dead row stays as the audit trail of what went wrong.
+            </p>
+            <ButtonLink
+              href="/dead-letter"
+              variant="primary"
+              size="sm"
+              icon={<ReplayIcon className="h-3.5 w-3.5" />}
+            >
               Review dead letter
             </ButtonLink>
           </div>
         </Alert>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Active jobs"
           value={String(stats.activeJobs)}
@@ -109,30 +114,31 @@ export default async function Home() {
 
       <RunsChart buckets={stats.buckets} now={now} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Next runs">
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel
+          title="Next runs"
+          description="What the scheduler has queued, soonest first."
+        >
           {stats.nextRuns.length === 0 ? (
-            <EmptyState
-              title="No scheduled runs"
-              description={
-                <>
-                  Nothing is due. Create a job and it will appear here with its fire time.
-                </>
-              }
-              action={
-                <ButtonLink href="/jobs/new" variant="primary">
-                  Create job
-                </ButtonLink>
-              }
-            />
+            <div className="p-4">
+              <EmptyState
+                title="No scheduled runs"
+                description="Nothing is due. Create a job and it will appear here with its fire time."
+                action={
+                  <ButtonLink href="/jobs/new" variant="primary" size="sm">
+                    Create job
+                  </ButtonLink>
+                }
+              />
+            </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-hairline">
               {stats.nextRuns.map((run) => (
-                <li key={run.id} className="flex items-baseline justify-between gap-3 text-sm">
-                  <Link href={`/jobs/${run.id}`} className="hover:text-accent">
+                <li key={run.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <Link href={`/jobs/${run.id}`} className="truncate text-sm text-ink hover:text-accent">
                     {run.name}
                   </Link>
-                  <span className="font-mono text-xs text-ink-muted">
+                  <span className="num shrink-0 text-xs text-ink-muted">
                     {formatRelative(run.nextRunAt, demoNow())}
                   </span>
                 </li>
@@ -141,26 +147,48 @@ export default async function Home() {
           )}
         </Panel>
 
-        <Panel title="Recent runs">
+        <Panel
+          title="Recent runs"
+          description="The latest recorded executions, newest first."
+          actions={
+            <Link href="/runs" className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-accent">
+              View all
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          }
+        >
           {stats.recentRuns.length === 0 ? (
-            <EmptyState
-              title="No runs recorded yet"
-              description="Once a job fires, every attempt appears here with its outcome."
-            />
+            <div className="p-4">
+              <EmptyState
+                title="No runs recorded yet"
+                description="Once a job fires, every attempt appears here with its outcome."
+              />
+            </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-hairline">
               {stats.recentRuns.map((run) => {
                 const meta = runStateMeta(run.state);
                 const tone = meta.tone === "muted" ? "muted" : meta.tone;
+                const isFailure = run.state === "dead" || run.errorKind !== null;
                 return (
-                  <li key={run.id} className="flex items-center justify-between gap-3 text-sm">
-                    <Link href={`/runs/${run.id}`} className="truncate hover:text-accent">
-                      {run.jobName}
-                    </Link>
-                    <span className="flex items-center gap-2 font-mono text-xs text-ink-muted">
-                      {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
-                      <Badge tone={tone}>{meta.label}</Badge>
-                    </span>
+                  <li key={run.id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.02]">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/runs/${run.id}`}
+                        className="truncate text-sm text-ink hover:text-accent"
+                      >
+                        {run.jobName}
+                      </Link>
+                      <div className="num mt-0.5 text-xs text-ink-faint">
+                        {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)} ·{" "}
+                        {formatTimestamp(run.finishedAt)}
+                      </div>
+                    </div>
+                    {isFailure ? (
+                      <Badge tone="bad">{meta.label}</Badge>
+                    ) : (
+                      <RunStateBadge state={run.state} />
+                    )}
                   </li>
                 );
               })}
@@ -169,7 +197,7 @@ export default async function Home() {
         </Panel>
       </div>
 
-      <p className="text-xs text-ink-muted">Read at {formatTimestamp(now.toISOString())}.</p>
+      <p className="text-xs text-ink-faint">Read at {formatTimestamp(now.toISOString())}.</p>
     </section>
   );
 }
