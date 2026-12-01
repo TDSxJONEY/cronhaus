@@ -23,8 +23,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-});
+    // The shutdown-abort test leaves a socket open on purpose. Without closing
+    // idle connections here, `server.close()` waits forever for the target that
+    // never responds and the suite fails on a teardown hook rather than a test.
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
 
 const target = (path: string): string => `${baseUrl}${path}`;
 
