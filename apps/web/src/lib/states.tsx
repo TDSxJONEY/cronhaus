@@ -9,15 +9,7 @@
 
 import type { ReactNode } from "react";
 import { ApiUnreachableError } from "./api.js";
-
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-lg border border-hairline bg-panel p-6">
-      <div className="text-xs uppercase tracking-wide text-ink-muted">{title}</div>
-      <div className="mt-2 text-sm text-ink">{children}</div>
-    </div>
-  );
-}
+import { Alert, PageHeader } from "../components/ui";
 
 export function InlineAlert({
   tone = "bad",
@@ -26,43 +18,44 @@ export function InlineAlert({
   tone?: "bad" | "warn";
   children: ReactNode;
 }) {
-  const border = tone === "bad" ? "border-bad/30" : "border-warn/30";
-  const text = tone === "bad" ? "text-bad" : "text-warn";
-  return (
-    <div className={`rounded-lg border ${border} bg-panel p-4 text-sm ${text}`} role="status">
-      {children}
-    </div>
-  );
+  return <Alert tone={tone}>{children}</Alert>;
 }
 
 /** What to render when a page could not load. */
 export function LoadFailure({ error, baseUrl }: { error: unknown; baseUrl: string }) {
   if (error instanceof ApiUnreachableError) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">API unavailable</h1>
-        <Panel title="The Cronhaus API is not reachable">
-          <p className="text-bad">Could not reach the API at {baseUrl}.</p>
-          <p className="mt-2 text-ink-muted">
-            Start the app container (or point the dashboard at the right API) and reload.
-            This is different from the API rejecting a request — nothing answered at all.
+      <section className="space-y-6">
+        <PageHeader
+          eyebrow="Unavailable"
+          title="The API is not running"
+          description="Nothing answered at the address below, so this page cannot show the current state of the queue."
+        />
+        <Alert tone="bad" title={`Expected the Cronhaus API at ${baseUrl}`}>
+          <p>
+            Start the app container, or point the dashboard at the right API with{" "}
+            <code className="font-mono text-ink">NEXT_PUBLIC_API_URL</code>, then reload.
           </p>
-        </Panel>
-      </div>
+          <p className="mt-2 text-xs text-ink-faint">
+            This is deliberately different from a rejected request: the stack did not answer at
+            all, so no job or run is missing from this screen — the data simply could not be read.
+          </p>
+        </Alert>
+      </section>
     );
   }
 
   const message = error instanceof Error ? error.message : String(error);
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Could not load this page</h1>
-      <Panel title="The request failed">
-        <p className="text-bad">{message}</p>
-        <p className="mt-2 text-ink-muted">
-          The API answered, but not with what this page needed. Check the API container logs;
-          if this repeats, the reference below helps trace it.
-        </p>
-      </Panel>
-    </div>
+    <section className="space-y-6">
+      <PageHeader
+        eyebrow="Request failed"
+        title="This page could not be loaded"
+        description="The API answered, but not with what this page needed."
+      />
+      <Alert tone="bad" title={message}>
+        <p>Check the API container logs. If the failure repeats, that reference is the trail to follow.</p>
+      </Alert>
+    </section>
   );
 }

@@ -19,6 +19,11 @@ export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 30_000,
   expect: { timeout: 5_000 },
+  // Serial, not parallel: these tests run against one live stack and the core
+  // workflow creates and deletes real jobs. Parallel workers racing on the same
+  // dashboard turn a passing create into a flaky stay-on-/jobs/new.
+  workers: 1,
+  fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : [["list"]],
   use: {

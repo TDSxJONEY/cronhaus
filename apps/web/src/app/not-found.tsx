@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ButtonLink } from "../components/ui";
 
 /**
  * Not found.
@@ -10,25 +11,27 @@ import Link from "next/link";
 
 export default function NotFound() {
   return (
-    <section className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Not found</h1>
-      <div className="rounded-lg border border-hairline bg-panel p-6">
-        <p className="text-sm text-ink">This job or run does not exist.</p>
-        <p className="mt-2 text-sm text-ink-muted">
-          The link may be stale — jobs can be deleted, and their runs go with them. Start
-          from the lists to find the current state.
+    <section className="max-w-3xl space-y-6">
+      <header className="space-y-1">
+        <div className="text-2xs font-medium uppercase tracking-[0.18em] text-ink-faint">
+          Not found
+        </div>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
+          This job or run does not exist
+        </h1>
+        <p className="text-sm text-ink-muted">
+          The link may be stale — jobs can be deleted, and their runs go with them. Start from the
+          lists to find the current state.
         </p>
-      </div>
-      <div className="flex gap-3">
-        <Link
-          href="/jobs"
-          className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-canvas hover:opacity-90"
-        >
+      </header>
+
+      <div className="flex flex-wrap gap-2">
+        <ButtonLink href="/jobs" variant="primary" size="sm">
           Go to jobs
-        </Link>
+        </ButtonLink>
         <Link
           href="/runs"
-          className="rounded-md border border-hairline-strong px-3 py-2 text-sm text-ink hover:border-accent hover:text-accent"
+          className="inline-flex h-8 items-center rounded-md border border-hairline-strong/70 bg-surface-2 px-2.5 text-xs text-ink hover:text-accent"
         >
           Go to runs
         </Link>

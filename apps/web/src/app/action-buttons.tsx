@@ -6,6 +6,7 @@ import { deleteJobAction, replayDeadRun, runJobNow, setJobEnabled } from "./acti
 import { Button } from "../components/ui";
 import { Dialog } from "../components/dialog";
 import { useToast } from "../components/toast";
+import { PauseIcon, PlayIcon, ReplayIcon, TrashIcon } from "../components/icons";
 import type { Job } from "../lib/api.js";
 
 /**
@@ -52,6 +53,7 @@ export function ActionButtons({ kind, id }: { kind: "replay" | "run-now"; id: st
             else fail(result.message);
           });
         }}
+        icon={kind === "replay" ? <ReplayIcon className="h-3.5 w-3.5" /> : <PlayIcon className="h-3.5 w-3.5" />}
       >
         {pending ? busy : label}
       </Button>
@@ -105,7 +107,13 @@ export function JobLifecycleActions({ job }: { job: Job }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setEnabled(!job.enabled)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => setEnabled(!job.enabled)}
+          icon={job.enabled ? <PauseIcon className="h-3.5 w-3.5" /> : <PlayIcon className="h-3.5 w-3.5" />}
+        >
           {job.enabled ? "Pause" : "Resume"}
         </Button>
         <Button
@@ -113,6 +121,7 @@ export function JobLifecycleActions({ job }: { job: Job }) {
           variant="danger"
           disabled={pending}
           onClick={() => setConfirming(true)}
+          icon={<TrashIcon className="h-3.5 w-3.5" />}
         >
           Delete
         </Button>

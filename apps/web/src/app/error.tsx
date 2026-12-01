@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { Button } from "../components/ui";
 
 /**
  * Route error boundary.
@@ -23,27 +24,30 @@ export default function Error({
   }, [error]);
 
   return (
-    <section className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Something went wrong</h1>
-      <div className="rounded-lg border border-bad/30 bg-panel p-6">
-        <p className="text-sm text-bad">
-          This page could not render. The error has been logged to the server console.
+    <section className="max-w-3xl space-y-6">
+      <header className="space-y-1">
+        <div className="text-2xs font-medium uppercase tracking-[0.18em] text-ink-faint">
+          Unexpected error
+        </div>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
+          Something went wrong
+        </h1>
+        <p className="text-sm text-ink-muted">
+          The error has been logged to the server console. If the API was restarting, the next
+          request usually clears this; if it persists, the API logs are the trail to follow.
         </p>
-        <p className="mt-2 text-sm text-ink-muted">
-          If the API was restarting, the next request usually clears this. If it persists,
-          check the dashboard container logs and the API address it is configured to use.
-        </p>
+      </header>
+
+      <div className="rounded-lg border border-bad/30 bg-surface p-4 text-sm text-bad">
+        {error.message === "" ? "Unknown error" : error.message}
         {error.digest === undefined ? null : (
           <p className="mt-2 font-mono text-xs text-ink-muted">Reference: {error.digest}</p>
         )}
       </div>
-      <button
-        type="button"
-        onClick={reset}
-        className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-canvas hover:opacity-90"
-      >
+
+      <Button variant="primary" size="sm" onClick={reset}>
         Try again
-      </button>
+      </Button>
     </section>
   );
 }
