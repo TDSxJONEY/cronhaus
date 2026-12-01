@@ -11,6 +11,7 @@
  */
 
 import type { JobCreateInput } from "../lib/api.js";
+import { FIXTURE_JOBS, FIXTURE_STATS } from "../lib/fixtures.js";
 import type { ActionResult, CreateJobResult } from "./actions.js";
 
 const REFUSAL = "This is a static demo — it is read-only. Start a real stack to make changes.";
@@ -25,6 +26,10 @@ export async function runJobNow(_jobId: string): Promise<ActionResult> {
 
 export async function replayDeadRun(_runId: string): Promise<ActionResult> {
   return { ok: false, message: REFUSAL };
+}
+
+export async function getShellData(): Promise<{ jobs: readonly typeof FIXTURE_JOBS[number][]; deadLetterDepth: number }> {
+  return { jobs: FIXTURE_JOBS, deadLetterDepth: FIXTURE_STATS.deadLetterDepth };
 }
 
 export async function setJobEnabled(_jobId: string, _enabled: boolean): Promise<ActionResult> {

@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "../styles/v0.css";
 import { AppShell } from "../components/v0/app-shell";
-import { DEMO_MODE, createDataSource } from "../lib/data-source";
-import type { Job } from "../lib/api";
+import { DEMO_MODE } from "../lib/data-source";
 
 export const metadata: Metadata = {
   title: "Cronhaus — Scheduled jobs, guaranteed",
@@ -21,36 +20,16 @@ export const viewport: Viewport = {
 /**
  * Root layout for the v0 shell.
  *
- * The shell needs real data for search and the dead-letter count, but the
- * layout must never be the reason a page fails. If the API is unreachable, the
- * shell still renders with empty search data and the page itself reports the
- * outage with its own failure panel.
+ * It deliberately does not fetch the API. Shell search and the dead-letter count
+ * are loaded by the shell through a server action after hydration; a layout that
+ * fetched would turn every route dynamic and make the production build fail when
+ * the API is not running in the build container.
  */
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  let jobs: readonly Job[] = [];
-  let deadCount = 0;
-
-  if (!DEMO_MODE) {
-    try {
-      const api = createDataSource();
-      const [jobPage, stats] = await Promise.all([
-        api.listJobs(null, 100),
-        api.getStats().catch(() => null),
-      ]);
-      jobs = jobPage.items;
-      deadCount = stats?.stats.deadLetterDepth ?? 0;
-    } catch (error) {
-      console.error("[layout] shell data failed", error);
-      jobs = [];
-    }
-  }
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <AppShell jobs={jobs} deadCount={deadCount} demo={DEMO_MODE}>
-          {children}
-        </AppShell>
+        <AppShell demo={DEMO_MODE}>{children}</AppShell>
       </body>
     </html>
   );

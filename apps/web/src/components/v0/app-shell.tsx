@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { getShellData } from "../../app/actions.js";
 import type { Job } from "../../lib/api.js";
 import {
   ActivityIcon,
@@ -18,6 +19,7 @@ import {
   ShieldAlertIcon,
   SunIcon,
 } from "../icons";
+import { ToastProvider as LegacyToastProvider } from "../toast";
 import { V0ToastProvider } from "./toast";
 
 /**
@@ -54,13 +56,13 @@ function currentLabel(pathname: string): string {
 
 export function AppShell({
   children,
-  jobs,
-  deadCount,
+  jobs: initialJobs,
+  deadCount: initialDeadCount,
   demo = false,
 }: {
   children: React.ReactNode;
-  jobs: readonly Job[];
-  deadCount: number;
+  jobs?: readonly Job[];
+  deadCount?: number;
   demo?: boolean;
 }) {
   const pathname = usePathname() ?? "/";
@@ -68,10 +70,32 @@ export function AppShell({
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [jobs, setJobs] = useState<readonly Job[]>(initialJobs ?? []);
+  const [deadCount, setDeadCount] = useState<number>(initialDeadCount ?? 0);
 
   useEffect(() => {
     setTheme(window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   }, []);
+
+  // Shell data is loaded after hydration. The layout does not fetch it, because
+  // that would make every route dynamic and break the production build when the
+  // API is not reachable inside the build container.
+  useEffect(() => {
+    if (initialJobs !== undefined && initialDeadCount !== undefined) return;
+    let cancelled = false;
+    void getShellData()
+      .then((data) => {
+        if (cancelled) return;
+        setJobs(data.jobs);
+        setDeadCount(data.deadLetterDepth);
+      })
+      .catch((error: unknown) => {
+        console.error("[shell] shell data failed", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialJobs, initialDeadCount]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -96,6 +120,7 @@ export function AppShell({
 
   return (
     <V0ToastProvider>
+      <LegacyToastProvider>
       <div className="app-shell" data-theme={theme}>
         <aside className="sidebar">
           <Link className="brand" href="/">
@@ -277,6 +302,7 @@ export function AppShell({
           </div>
         ) : null}
       </div>
+      </LegacyToastProvider>
     </V0ToastProvider>
   );
 }

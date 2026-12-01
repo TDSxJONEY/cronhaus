@@ -10,7 +10,7 @@
  * in the same place it was clicked.
  */
 
-import { ApiRequestError, ApiUnreachableError, createApi, type JobCreateInput } from "../lib/api.js";
+import { ApiRequestError, ApiUnreachableError, createApi, type Job, type JobCreateInput } from "../lib/api.js";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; message: string };
 
@@ -87,6 +87,21 @@ export async function replayDeadRun(runId: string): Promise<ActionResult> {
     }
     return { ok: false, message: "Replay failed unexpectedly." };
   }
+}
+
+/**
+ * Shell data: jobs for search, dead-letter depth for the nav count.
+ *
+ * The shell is a client component, but the API key stays server-side — so this
+ * is a server action rather than a browser fetch. It is loaded after hydration
+ * on purpose: a layout that fetched the API itself would make every route
+ * dynamic at build time, which breaks the production build when the API is not
+ * running in the build container.
+ */
+export async function getShellData(): Promise<{ jobs: readonly Job[]; deadLetterDepth: number }> {
+  const api = createApi();
+  const [jobs, stats] = await Promise.all([api.listJobs(null, 100), api.getStats()]);
+  return { jobs: jobs.items, deadLetterDepth: stats.stats.deadLetterDepth };
 }
 
 /**
