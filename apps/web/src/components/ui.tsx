@@ -214,8 +214,8 @@ export function Field({
 }: {
   label: string;
   htmlFor: string;
-  hint?: ReactNode;
-  error?: string | null;
+  hint?: ReactNode | undefined;
+  error?: string | null | undefined;
   children: ReactNode;
 }) {
   return (

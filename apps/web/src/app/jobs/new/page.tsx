@@ -3,54 +3,82 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidCron, nextRunTimes } from "@cronhaus/core/browser";
-import { createJobAction, type CreateJobResult } from "../../../app/actions.js";
+import { createJobAction } from "../../../app/actions.js";
 import { DEMO_MODE } from "../../../lib/data-source.js";
 import type { JobCreateInput } from "../../../lib/api.js";
 import { formatTimestamp } from "../../../lib/format.js";
+import { useToast } from "../../../components/toast";
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Field,
+  Input,
+  PageHeader,
+  Panel,
+  Select,
+} from "../../../components/ui";
 
 /**
- * Job creation form.
+ * Create a job.
  *
- * The schedule is validated in the browser with the same croner-backed logic the
- * API uses, so an invalid expression is caught before a round trip rather than
- * coming back as a 400. That is the same pure core the scheduler runs on — one
- * implementation, shared by both edges.
+ * The form is ordered by what an operator answers first: what is it, where does
+ * it call, when should it fire, and how hard should it try. Reliability comes
+ * last because it is configuration, not the decision.
  *
- * Submitting goes through a server action rather than calling the API from the
- * browser: the API base URL baked into the client bundle names the compose service
- * (`http://app:4000`), which only resolves from inside the container. Keeping the
- * write on the server also matches how replay works, so there is one pattern rather
- * than two.
+ * Validation happens in the browser with the same croner logic the API uses, so
+ * an invalid schedule never becomes a round trip; the API still re-validates
+ * because the browser is not a trust boundary.
  */
-export const dynamic = "force-dynamic";
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] as const;
+const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_ATTEMPTS = 5;
+
+/** What the current reliability settings mean, in words rather than fields. */
+function backoffSummary(): string {
+  return "30s, then ×4 up to 1h (full jitter)";
+}
 
 export default function NewJobPage() {
   const router = useRouter();
+  const toast = useToast();
+
   const [name, setName] = useState("");
   const [targetUrl, setTargetUrl] = useState("");
+  const [method, setMethod] = useState<string>("GET");
   const [scheduleType, setScheduleType] = useState<"cron" | "once">("cron");
   const [cronExpression, setCronExpression] = useState("*/5 * * * *");
   const [timezone, setTimezone] = useState("UTC");
   const [runAt, setRunAt] = useState("");
-  const [method, setMethod] = useState("GET");
-  const [maxAttempts, setMaxAttempts] = useState(5);
-  const [timeoutMs, setTimeoutMs] = useState(30000);
+  const [maxAttempts, setMaxAttempts] = useState(DEFAULT_ATTEMPTS);
+  const [timeoutMs, setTimeoutMs] = useState(DEFAULT_TIMEOUT_MS);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<CreateJobResult | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const cronValid = scheduleType !== "cron" || isValidCron(cronExpression, timezone);
   const preview =
     scheduleType === "cron" && cronValid ? nextRunTimes(cronExpression, timezone, 5) : [];
 
+  const runAtDate = new Date(runAt);
+  const runAtValid =
+    scheduleType !== "once" || (runAt !== "" && !Number.isNaN(runAtDate.getTime()) && runAtDate.getTime() > Date.now());
+  const targetValid = /^https?:\/\//.test(targetUrl.trim());
+  const nameValid = name.trim() !== "";
+  const canSubmit = nameValid && targetValid && cronValid && runAtValid && !submitting;
+
   async function onSubmit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
+    if (!canSubmit) return;
+
     setError(null);
+    setFieldErrors({});
     setSubmitting(true);
 
     const input: JobCreateInput = {
-      name,
-      targetUrl,
+      name: name.trim(),
+      targetUrl: targetUrl.trim(),
       method,
       scheduleType,
       cronExpression: scheduleType === "cron" ? cronExpression : null,
@@ -63,14 +91,18 @@ export default function NewJobPage() {
     try {
       const result = await createJobAction(input);
       if (result.ok && result.jobId !== undefined) {
-        setCreated(result.jobId);
+        toast.push("Job created", "ok");
+        router.push(`/jobs/${result.jobId}`);
         return;
       }
-      setError(result);
+      setError(result.message);
+      // Zod's details arrive as field paths; surface them against the fields
+      // rather than as one paragraph the operator has to map by hand.
+      const fieldMessages: Record<string, string> = {};
+      for (const field of result.fields) fieldMessages[field] = "Check this field.";
+      setFieldErrors(fieldMessages);
     } catch {
-      // A thrown action is still a failed create: the form already has a place
-      // for that sentence, so there is no reason to let it escape.
-      setError({ ok: false, message: "Could not create the job.", fields: [] });
+      setError("Could not create the job.");
     } finally {
       setSubmitting(false);
     }
@@ -80,163 +112,150 @@ export default function NewJobPage() {
   // Saying so is more useful than offering a button that refuses politely.
   if (DEMO_MODE) {
     return (
-      <section className="max-w-2xl space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">New job</h1>
-        <div className="rounded-lg border border-warn/30 bg-panel p-4 text-sm">
-          <p className="text-ink">
+      <section className="max-w-3xl space-y-4">
+        <PageHeader title="New job" description="The static demo cannot create jobs." />
+        <Panel>
+          <p className="text-sm text-ink">
             This is the static demo, so it is read-only — nothing here can create a job.
           </p>
-          <p className="mt-2 text-ink-muted">
-            Run the real stack to schedule your own. One command boots the API, the
-            dashboard, Postgres, and Redis, with the seed data this demo shows.
+          <p className="mt-2 text-sm text-ink-muted">
+            Run the real stack to schedule your own. One command boots the API, the dashboard,
+            Postgres, and Redis, with the seed data this demo shows.
           </p>
-        </div>
-        <a
+        </Panel>
+        <ButtonLink
           href="https://github.com/TDSxJONEY/cronhaus#run-it"
-          className="inline-block rounded-md border border-hairline-strong px-3 py-2 text-sm text-ink hover:border-accent hover:text-accent"
+          variant="primary"
+          className="w-auto"
         >
           docker compose up
-        </a>
+        </ButtonLink>
       </section>
     );
   }
-
-  if (created !== null) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Job created</h1>
-        <p className="text-sm text-ink-muted">
-          It is scheduled and durable — it will fire with proof or land in the dead-letter queue.
-        </p>
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={() => router.push(`/jobs/${created}`)}
-            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-canvas"
-          >
-            Open the job
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/jobs")}
-            className="rounded-md border border-hairline-strong px-3 py-2 text-sm text-ink"
-          >
-            Back to jobs
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  const fieldClass =
-    "w-full rounded-md border border-hairline-strong bg-panel px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-accent focus:outline-none";
 
   return (
-    <section className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">New job</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          An HTTP call, a schedule, and the guarantees that go with it.
-        </p>
-      </div>
+    <form onSubmit={onSubmit} noValidate className="max-w-3xl space-y-6">
+      <PageHeader
+        title="Create job"
+        description="An HTTP call, a schedule, and the guarantees that go with it."
+        actions={
+          <>
+            <ButtonLink href="/jobs" variant="secondary">
+              Cancel
+            </ButtonLink>
+            <Button type="submit" variant="primary" disabled={!canSubmit}>
+              {submitting ? "Creating…" : "Create job"}
+            </Button>
+          </>
+        }
+      />
 
-      <form onSubmit={onSubmit} className="space-y-5">
-        <div className="space-y-2">
-          <label htmlFor="name" className="block text-sm text-ink">
-            Name
-          </label>
-          <input
-            id="name"
-            className={fieldClass}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="keep-alive ping"
-            required
-          />
+      {error === null ? null : <Alert tone="bad">{error}</Alert>}
+
+      <Panel title="Job">
+        <div className="space-y-4">
+          <Field label="Name" htmlFor="name" error={fieldErrors.name}>
+            <Input
+              id="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="keep-alive ping"
+              aria-invalid={nameValid ? undefined : true}
+            />
+          </Field>
+          <p className="text-xs text-ink-muted">
+            What you will recognise it by in the run log. It has no effect on the request.
+          </p>
         </div>
+      </Panel>
 
+      <Panel title="Target">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-          <div className="space-y-2">
-            <label htmlFor="targetUrl" className="block text-sm text-ink">
-              Target URL
-            </label>
-            <input
+          <Field
+            label="Target URL"
+            htmlFor="targetUrl"
+            error={fieldErrors.targetUrl ?? (targetValid ? null : "Must be an http(s) URL.")}
+          >
+            <Input
               id="targetUrl"
-              className={`${fieldClass} font-mono`}
+              className="font-mono"
               value={targetUrl}
               onChange={(event) => setTargetUrl(event.target.value)}
               placeholder="https://example.com/health"
-              required
+              aria-invalid={targetValid ? undefined : true}
             />
-          </div>
-          <div className="space-y-2">
-            <label htmlFor="method" className="block text-sm text-ink">
-              Method
-            </label>
-            <select
+          </Field>
+          <Field label="Method" htmlFor="method">
+            <Select
               id="method"
-              className={fieldClass}
               value={method}
               onChange={(event) => setMethod(event.target.value)}
             >
-              {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].map((m) => (
-                <option key={m} value={m}>
-                  {m}
+              {METHODS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
         </div>
+        <p className="mt-2 text-xs text-ink-muted">
+          The URL is snapshotted when a run is created, so later edits to the job never change
+          what an earlier attempt sent.
+        </p>
+      </Panel>
 
-        <div className="space-y-2">
-          <span className="block text-sm text-ink">Schedule</span>
-          <div className="flex gap-2">
-            {(["cron", "once"] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setScheduleType(type)}
-                className={`rounded-md border px-3 py-1.5 text-sm ${
-                  scheduleType === type
-                    ? "border-accent text-accent"
-                    : "border-hairline-strong text-ink-muted"
-                }`}
-              >
-                {type === "cron" ? "Cron" : "One-off"}
-              </button>
-            ))}
+      <Panel
+        title="Schedule"
+        actions={
+          <div className="flex gap-2" role="group" aria-label="Schedule type">
+            <Button
+              size="sm"
+              variant={scheduleType === "cron" ? "primary" : "secondary"}
+              onClick={() => setScheduleType("cron")}
+              aria-pressed={scheduleType === "cron"}
+            >
+              Cron
+            </Button>
+            <Button
+              size="sm"
+              variant={scheduleType === "once" ? "primary" : "secondary"}
+              onClick={() => setScheduleType("once")}
+              aria-pressed={scheduleType === "once"}
+            >
+              One-off
+            </Button>
           </div>
-        </div>
-
+        }
+      >
         {scheduleType === "cron" ? (
-          <div className="space-y-2">
+          <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
-              <div className="space-y-2">
-                <label htmlFor="cron" className="block text-sm text-ink">
-                  Cron expression
-                </label>
-                <input
+              <Field
+                label="Cron expression"
+                htmlFor="cron"
+                error={fieldErrors.cronExpression ?? (cronValid ? null : "Not a valid cron expression for this timezone.")}
+              >
+                <Input
                   id="cron"
-                  className={`${fieldClass} font-mono ${cronValid ? "" : "border-bad"}`}
+                  className="font-mono"
                   value={cronExpression}
                   onChange={(event) => setCronExpression(event.target.value)}
-                  required
+                  aria-invalid={cronValid ? undefined : true}
                 />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="tz" className="block text-sm text-ink">
-                  Timezone
-                </label>
-                <input
-                  id="tz"
-                  className={`${fieldClass} font-mono`}
+              </Field>
+              <Field label="Timezone" htmlFor="timezone" error={fieldErrors.timezone}>
+                <Input
+                  id="timezone"
+                  className="font-mono"
                   value={timezone}
                   onChange={(event) => setTimezone(event.target.value)}
                 />
-              </div>
+              </Field>
             </div>
             {cronValid ? (
-              <div className="rounded-md border border-hairline bg-panel p-3">
+              <div className="rounded-md border border-hairline bg-surface p-3">
                 <div className="text-xs uppercase tracking-wide text-ink-muted">Next 5 runs</div>
                 <ul className="mt-2 space-y-1 font-mono text-xs text-ink">
                   {preview.map((time) => (
@@ -244,79 +263,53 @@ export default function NewJobPage() {
                   ))}
                 </ul>
               </div>
-            ) : (
-              <p className="text-xs text-bad">
-                Not a valid cron expression for that timezone.
-              </p>
-            )}
+            ) : null}
           </div>
         ) : (
-          <div className="space-y-2">
-            <label htmlFor="runAt" className="block text-sm text-ink">
-              Run at
-            </label>
-            <input
+          <Field
+            label="Run at"
+            htmlFor="runAt"
+            error={fieldErrors.runAt ?? (runAtValid ? null : "Pick a time in the future.")}
+          >
+            <Input
               id="runAt"
               type="datetime-local"
-              className={fieldClass}
               value={runAt}
               onChange={(event) => setRunAt(event.target.value)}
-              required
+              aria-invalid={runAtValid ? undefined : true}
             />
-          </div>
+          </Field>
         )}
+      </Panel>
 
+      <Panel title="Reliability">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <label htmlFor="maxAttempts" className="block text-sm text-ink">
-              Max attempts
-            </label>
-            <input
+          <Field label="Max attempts" htmlFor="maxAttempts" error={fieldErrors.maxAttempts}>
+            <Input
               id="maxAttempts"
               type="number"
               min={1}
               max={20}
-              className={fieldClass}
               value={maxAttempts}
               onChange={(event) => setMaxAttempts(Number(event.target.value))}
             />
-            <p className="text-xs text-ink-muted">
-              Attempts beyond the first wait 30s, 2m, 8m, 32m, then an hour.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <label htmlFor="timeoutMs" className="block text-sm text-ink">
-              Timeout (ms)
-            </label>
-            <input
+          </Field>
+          <Field label="Timeout (ms)" htmlFor="timeoutMs" error={fieldErrors.timeoutMs}>
+            <Input
               id="timeoutMs"
               type="number"
               min={100}
               max={600000}
-              className={fieldClass}
               value={timeoutMs}
               onChange={(event) => setTimeoutMs(Number(event.target.value))}
             />
-          </div>
+          </Field>
         </div>
-
-        {error ? (
-          <div className="rounded-md border border-bad/30 bg-panel p-3">
-            <p className="text-sm text-bad">{error.message}</p>
-            {error.fields.length > 0 ? (
-              <p className="mt-1 font-mono text-xs text-bad/80">{error.fields.join(", ")}</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={submitting || (scheduleType === "cron" && !cronValid)}
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-canvas disabled:opacity-50"
-        >
-          {submitting ? "Creating…" : "Create job"}
-        </button>
-      </form>
-    </section>
+        <p className="mt-2 text-xs text-ink-muted">
+          Retries wait {backoffSummary()}. A run that exhausts its attempts lands in the
+          dead-letter queue, where it can be replayed as a new run.
+        </p>
+      </Panel>
+    </form>
   );
 }
