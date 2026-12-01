@@ -10,7 +10,8 @@
     "start": "next start",
     "build:demo": "node ./scripts/build-demo.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@cronhaus/core": "0.1.0",
@@ -19,6 +20,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
