@@ -10,6 +10,7 @@ import {
   runStateMeta,
 } from "../../lib/format.js";
 import { hasActiveFilters, parseRunFilters, toSearchParams } from "../../lib/filters.js";
+import { LoadFailure } from "../../lib/states.js";
 
 /**
  * Global run log â€” the operator's search surface.
@@ -40,18 +41,32 @@ export default async function RunsPage({
   const filters = parseRunFilters(params);
   const api = createDataSource();
 
-  const [jobs, page] = await Promise.all([
-    api.listJobs(),
-    api.listRuns({
-      ...(filters.jobId === null ? {} : { jobId: filters.jobId }),
-      ...(filters.state === null ? {} : { state: filters.state }),
-      ...(filters.cursor === null ? {} : { cursor: filters.cursor }),
-      ...(filters.q === null ? {} : { q: filters.q }),
-    }),
-  ]);
+  let result: {
+    jobs: Awaited<ReturnType<typeof api.listJobs>>;
+    page: Awaited<ReturnType<typeof api.listRuns>>;
+  };
+  try {
+    const [jobs, page] = await Promise.all([
+      api.listJobs(),
+      api.listRuns({
+        jobId: filters.jobId,
+        state: filters.state,
+        cursor: filters.cursor,
+        limit: filters.limit,
+        q: filters.q,
+      }),
+    ]);
+    result = { jobs, page };
+  } catch (error) {
+    console.error("[runs] api request failed", error);
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
+  }
 
+  const { jobs, page } = result;
+
+  // Names arrive with the run: joining one page of /v1/jobs here used to label
+  // every job past that page "deleted", which is a bug, not a fallback.
   const jobNames = new Map(jobs.items.map((job) => [job.id, job]));
-  const baseQuery = toSearchParams({ ...filters, cursor: null });
 
   return (
     <section className="space-y-5">
@@ -156,11 +171,11 @@ export default async function RunsPage({
                 return (
                   <tr key={run.id} className="row-36 border-b border-hairline last:border-0">
                     <td className="px-4">
-                      {job === undefined ? (
-                        <span className="font-mono text-xs text-ink-muted">deleted</span>
+                      {jobNames.get(run.jobId) === undefined && run.jobName == null ? (
+                        <span className="font-mono text-xs text-ink-muted">unknown job</span>
                       ) : (
                         <Link href={`/jobs/${run.jobId}`} className="hover:text-accent">
-                          {job.name}
+                          {jobNames.get(run.jobId)?.name ?? run.jobName ?? "unknown job"}
                         </Link>
                       )}
                     </td>
@@ -202,17 +217,28 @@ export default async function RunsPage({
         <span>
           {page.items.length} run{page.items.length === 1 ? "" : "s"}
           {filters.state === null ? "" : ` Â· state=${filters.state}`}
+          {filters.q === null ? "" : ` Â· matching "${filters.q}"`}
         </span>
-        {page.nextCursor === null ? (
-          <span>end of log</span>
-        ) : (
-          <Link
-            href={`/runs?${toSearchParams({ ...filters, cursor: page.nextCursor }).toString()}`}
-            className="hover:text-ink"
-          >
-            Older runs â†’
-          </Link>
-        )}
+        <div className="flex items-center gap-3">
+          {filters.cursor === null ? null : (
+            <Link
+              href={`/runs?${toSearchParams({ ...filters, cursor: null }).toString()}`}
+              className="hover:text-ink"
+            >
+              ← Newer runs
+            </Link>
+          )}
+          {page.nextCursor === null ? (
+            <span>end of log</span>
+          ) : (
+            <Link
+              href={`/runs?${toSearchParams({ ...filters, cursor: page.nextCursor }).toString()}`}
+              className="hover:text-ink"
+            >
+              Older runs →
+            </Link>
+          )}
+        </div>
       </div>
       <p className="text-xs text-ink-muted">
         {DEMO_MODE ? (

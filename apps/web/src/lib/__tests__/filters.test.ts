@@ -63,7 +63,12 @@ describe("hasActiveFilters", () => {
     expect(hasActiveFilters({ jobId: null, state: null, cursor: null, q: null, limit: LIMIT })).toBe(false);
     expect(hasActiveFilters({ jobId: "j", state: null, cursor: null, q: null, limit: LIMIT })).toBe(true);
     expect(hasActiveFilters({ jobId: null, state: "dead", cursor: null, q: null, limit: LIMIT })).toBe(true);
-    // Paging is not a filter: the clear button should not be offered mid-scroll.
-    expect(hasActiveFilters({ jobId: null, state: null, cursor: "abc", q: null, limit: LIMIT })).toBe(true);
+    expect(hasActiveFilters({ jobId: null, state: null, cursor: null, q: "timeout", limit: LIMIT })).toBe(true);
+  });
+
+  it("does not treat paging as a filter", () => {
+    // Clear belongs to the filters, not to the scroll position: page two of an
+    // unfiltered log must not offer to reset the user's place in it.
+    expect(hasActiveFilters({ jobId: null, state: null, cursor: "abc", q: null, limit: LIMIT })).toBe(false);
   });
 });

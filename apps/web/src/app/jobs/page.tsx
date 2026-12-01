@@ -1,5 +1,8 @@
 ﻿import Link from "next/link";
+import { notFound } from "next/navigation";
+import { isNotFoundError } from "../../lib/api.js";
 import { createDataSource, demoNow } from  "../../lib/data-source.js";
+import { LoadFailure } from "../../lib/states.js";
 import { formatDuration, formatRelative, formatTimestamp, truncateTarget } from "../../lib/format.js";
 
 /**
@@ -14,33 +17,25 @@ import { formatDuration, formatRelative, formatTimestamp, truncateTarget } from 
 
 export const dynamic = "force-dynamic";
 
-export default async function JobsPage() {
+export default async function JobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const api = createDataSource();
+  const params = await searchParams;
+  const cursor = typeof params.cursor === "string" ? params.cursor : null;
+
   let jobs: Awaited<ReturnType<typeof api.listJobs>>["items"] = [];
-  let unreachable = false;
-
+  let nextCursor: string | null = null;
   try {
-    const page = await api.listJobs();
+    const page = await api.listJobs(cursor);
     jobs = page.items;
+    nextCursor = page.nextCursor;
   } catch (error) {
-    unreachable = true;
+    if (isNotFoundError(error)) notFound();
     console.error("[jobs] api request failed", error);
-  }
-
-  if (unreachable) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
-        <div className="rounded-lg border border-bad/30 bg-panel p-6">
-          <p className="text-sm text-bad">The Cronhaus API is not reachable.</p>
-          <p className="mt-2 text-sm text-ink-muted">
-            Expected it at <code className="font-mono text-ink">{api.baseUrl}</code>. Start the API
-            (or point <code className="font-mono text-ink">NEXT_PUBLIC_API_URL</code> at it) and
-            reload.
-          </p>
-        </div>
-      </section>
-    );
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
   }
 
   return (
@@ -122,6 +117,25 @@ export default async function JobsPage() {
           </table>
         </div>
       )}
+      <div className="flex items-center justify-between text-xs text-ink-muted">
+        <span>
+          {jobs.length} job{jobs.length === 1 ? "" : "s"}
+        </span>
+        <div className="flex items-center gap-3">
+          {cursor === null ? null : (
+            <Link href="/jobs" className="hover:text-ink">
+              ← Newer jobs
+            </Link>
+          )}
+          {nextCursor === null ? (
+            <span>end of list</span>
+          ) : (
+            <Link href={`/jobs?cursor=${encodeURIComponent(nextCursor)}`} className="hover:text-ink">
+              Older jobs →
+            </Link>
+          )}
+        </div>
+      </div>
       <p className="text-xs text-ink-muted">
         Read at {formatTimestamp(new Date().toISOString())} â€” reload to re-read the queue.
       </p>

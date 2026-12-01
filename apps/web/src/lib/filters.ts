@@ -73,9 +73,9 @@ export function toSearchParams(filters: RunFilters): URLSearchParams {
 
 /** Whether a filter is anything other than "everything", for the clear button. */
 export function hasActiveFilters(filters: RunFilters): boolean {
-  return (
-    filters.jobId !== null || filters.state !== null || filters.cursor !== null || filters.q !== null
-  );
+  // The cursor is paging, not filtering. Treating it as a filter put a Clear
+  // button on every page past the first, which resets scroll for no reason.
+  return filters.jobId !== null || filters.state !== null || filters.q !== null;
 }
 
 export { STATES };

@@ -10,7 +10,15 @@
  * know which mode it is in.
  */
 
-import { createApi, type CronhausApi, type Job, type Page, type Run, type Stats } from "./api.js";
+import {
+  ApiRequestError,
+  createApi,
+  type CronhausApi,
+  type Job,
+  type Page,
+  type Run,
+  type Stats,
+} from "./api.js";
 import { FIXTURE_JOBS, FIXTURE_RUNS, FIXTURE_STATS, DEMO_NOW } from "./fixtures.js";
 
 /**
@@ -66,7 +74,7 @@ const fixtureApi: CronhausApi = {
   },
   async getJob(id) {
     const job = FIXTURE_JOBS.find((candidate) => candidate.id === id);
-    if (job === undefined) throw new Error(`job ${id} not found`);
+    if (job === undefined) throw new ApiRequestError(404, "not_found", `job ${id} not found`);
     return job;
   },
   async createJob() {
@@ -88,7 +96,7 @@ const fixtureApi: CronhausApi = {
   },
   async getRun(id) {
     const run = FIXTURE_RUNS.find((candidate) => candidate.id === id);
-    if (run === undefined) throw new Error(`run ${id} not found`);
+    if (run === undefined) throw new ApiRequestError(404, "not_found", `run ${id} not found`);
     return run;
   },
   async getStats() {

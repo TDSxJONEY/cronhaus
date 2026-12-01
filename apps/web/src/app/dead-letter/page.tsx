@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createDataSource } from  "../../lib/data-source.js";
 import { attemptLabel, errorLabel, formatDuration, formatTimestamp, truncateTarget } from "../../lib/format.js";
+import { LoadFailure } from "../../lib/states.js";
 import { ReplayButton } from "../components.js";
 
 /**
@@ -15,9 +16,15 @@ export const dynamic = "force-dynamic";
 
 export default async function DeadLetterPage() {
   const api = createDataSource();
-  const [jobs, runs] = await Promise.all([api.listJobs(), api.listRuns({ state: "dead" })]);
-  const jobNames = new Map(jobs.items.map((job) => [job.id, job]));
-  const dead = runs.items.filter((run) => run.state === "dead");
+  let dead: Awaited<ReturnType<typeof api.listRuns>>["items"] = [];
+  try {
+    // Names come with the run, so the job list is no longer needed here at all.
+    const runs = await api.listRuns({ state: "dead" });
+    dead = runs.items.filter((run) => run.state === "dead");
+  } catch (error) {
+    console.error("[dead-letter] api request failed", error);
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
+  }
 
   return (
     <section className="space-y-5">
@@ -49,23 +56,29 @@ export default async function DeadLetterPage() {
             </thead>
             <tbody>
               {dead.map((run) => {
-                const job = jobNames.get(run.jobId);
                 return (
                   <tr key={run.id} className="border-b border-hairline last:border-0">
                     <td className="px-4">
-                      {job === undefined ? (
-                        <span className="font-mono text-xs text-ink-muted">{run.jobId}</span>
+                      {run.jobName === null || run.jobName === undefined ? (
+                        <span className="font-mono text-xs text-ink-muted">unknown job</span>
                       ) : (
                         <Link href={`/jobs/${run.jobId}`} className="hover:text-accent">
-                          {job.name}
+                          {run.jobName}
                         </Link>
                       )}
                       <div className="font-mono text-xs text-ink-muted">
-                        {job === undefined ? "job deleted" : truncateTarget(job.targetUrl, 40)}
+                        {run.requestSnapshot !== null &&
+                        typeof run.requestSnapshot === "object" &&
+                        "targetUrl" in run.requestSnapshot &&
+                        typeof run.requestSnapshot.targetUrl === "string"
+                          ? truncateTarget(run.requestSnapshot.targetUrl, 40)
+                          : ""}
                       </div>
                     </td>
                     <td className="px-4 font-mono text-xs text-ink">
-                      {job === undefined ? run.attempt : attemptLabel(run.attempt, job.maxAttempts)}
+                      {run.maxAttempts === null || run.maxAttempts === undefined
+                        ? run.attempt
+                        : attemptLabel(run.attempt, run.maxAttempts)}
                     </td>
                     <td className="px-4">
                       <span className="font-mono text-xs text-bad">{errorLabel(run.errorKind)}</span>

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { isNotFoundError } from "../../../lib/api.js";
 import { createDataSource } from  "../../../lib/data-source.js";
 import { fixtureRouteIds } from "../../../lib/fixtures.js";
+import { LoadFailure } from "../../../lib/states.js";
 import type { Run } from "../../../lib/api.js";
 import {
   attemptLabel,
@@ -76,8 +78,10 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
   let run: Run;
   try {
     run = await api.getRun(id);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (isNotFoundError(error)) notFound();
+    console.error("[run detail] api request failed", error);
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
   }
 
   const snapshot =
@@ -101,7 +105,9 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
             <span className="font-mono text-xs">{run.id.slice(0, 8)}…</span>
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Attempt {run.attempt}
+            {run.maxAttempts === null || run.maxAttempts === undefined
+              ? `Attempt ${run.attempt}`
+              : `Attempt ${run.attempt} of ${run.maxAttempts}`}
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             for{" "}
@@ -118,7 +124,7 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
       <Panel title="Summary">
         <div className="space-y-1.5">
           <Row label="Job" value={run.jobId.slice(0, 8) + "…"} />
-          <Row label="Attempt" value={attemptLabel(run.attempt, run.attempt)} />
+          <Row label="Attempt" value={attemptLabel(run.attempt, run.maxAttempts ?? run.attempt)} />
           <Row label="HTTP status" value={run.httpStatus === null ? "—" : String(run.httpStatus)} />
           <Row label="Duration" value={formatDuration(run.durationMs)} />
           <Row label="Scheduled" value={formatTimestamp(run.scheduledFor)} />

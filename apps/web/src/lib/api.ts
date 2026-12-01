@@ -38,6 +38,16 @@ export class ApiUnreachableError extends Error {
   }
 }
 
+/**
+ * Whether the API said "this row does not exist" rather than "I could not answer".
+ *
+ * A dashboard that reports an outage as a 404 sends the operator looking for a
+ * deleted job instead of a stopped container.
+ */
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.statusCode === 404;
+}
+
 export interface Job {
   id: string;
   name: string;
@@ -156,8 +166,8 @@ export interface CronhausApi {
   updateJob(id: string, patch: Partial<JobCreateInput>): Promise<Job>;
   deleteJob(id: string): Promise<void>;
   listRuns(filter?: {
-    jobId?: string;
-    state?: Run["state"];
+    jobId?: string | null;
+    state?: Run["state"] | null;
     cursor?: string | null;
     /** Explicit page size; omitted uses `DEFAULT_PAGE_SIZE`, never the API's. */
     limit?: number;
@@ -270,8 +280,8 @@ export function createApi(baseUrl: string = process.env.NEXT_PUBLIC_API_URL ?? D
     },
     async listRuns(
       filter: {
-        jobId?: string;
-        state?: Run["state"];
+        jobId?: string | null;
+        state?: Run["state"] | null;
         cursor?: string | null;
         limit?: number;
         q?: string | null;

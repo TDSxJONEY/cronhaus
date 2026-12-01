@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { isNotFoundError } from "../../../lib/api.js";
 import { createDataSource, demoNow } from  "../../../lib/data-source.js";
 import { fixtureRouteIds } from "../../../lib/fixtures.js";
+import { LoadFailure } from "../../../lib/states.js";
 import { RunNowButton } from "../../components.js";
 import {
   attemptLabel,
@@ -40,11 +42,21 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   let job;
   try {
     job = await api.getJob(id);
-  } catch {
-    notFound();
+  } catch (error) {
+    // Only a 404 is a missing job. An API that is down, or one that answered
+    // with something unexpected, must not be reported as "this job is gone".
+    if (isNotFoundError(error)) notFound();
+    console.error("[job detail] api request failed", error);
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
   }
 
-  const runs = await api.listRuns({ jobId: id });
+  let runs;
+  try {
+    runs = await api.listRuns({ jobId: id });
+  } catch (error) {
+    console.error("[job detail] run history failed", error);
+    return <LoadFailure error={error} baseUrl={api.baseUrl} />;
+  }
 
   return (
     <section className="space-y-6">
