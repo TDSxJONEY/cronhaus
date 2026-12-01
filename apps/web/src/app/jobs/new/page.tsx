@@ -18,6 +18,7 @@ import {
   Panel,
   Select,
 } from "../../../components/ui";
+import { PlusIcon } from "../../../components/icons";
 
 /**
  * Create a job.
@@ -37,7 +38,7 @@ const DEFAULT_ATTEMPTS = 5;
 
 /** What the current reliability settings mean, in words rather than fields. */
 function backoffSummary(): string {
-  return "30s, then ×4 up to 1h (full jitter)";
+  return "30s, then ×4 up to 1h with full jitter";
 }
 
 export default function NewJobPage() {
@@ -56,6 +57,7 @@ export default function NewJobPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const cronValid = scheduleType !== "cron" || isValidCron(cronExpression, timezone);
   const preview =
@@ -63,10 +65,20 @@ export default function NewJobPage() {
 
   const runAtDate = new Date(runAt);
   const runAtValid =
-    scheduleType !== "once" || (runAt !== "" && !Number.isNaN(runAtDate.getTime()) && runAtDate.getTime() > Date.now());
+    scheduleType !== "once" ||
+    (runAt !== "" && !Number.isNaN(runAtDate.getTime()) && runAtDate.getTime() > Date.now());
   const targetValid = /^https?:\/\//.test(targetUrl.trim());
   const nameValid = name.trim() !== "";
   const canSubmit = nameValid && targetValid && cronValid && runAtValid && !submitting;
+
+  /** A required field should not accuse the operator before they touch it. */
+  const targetError = fieldErrors.targetUrl ?? (touched.targetUrl && !targetValid ? "Must be an http(s) URL." : null);
+  const cronError =
+    fieldErrors.cronExpression ??
+    (touched.cronExpression && !cronValid ? "Not a valid cron expression for this timezone." : null);
+  const runAtError =
+    fieldErrors.runAt ??
+    (touched.runAt && !runAtValid ? "Pick a time in the future." : null);
 
   async function onSubmit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -114,10 +126,8 @@ export default function NewJobPage() {
     return (
       <section className="max-w-3xl space-y-4">
         <PageHeader title="New job" description="The static demo cannot create jobs." />
-        <Panel>
-          <p className="text-sm text-ink">
-            This is the static demo, so it is read-only — nothing here can create a job.
-          </p>
+        <Panel bordered>
+          <p className="text-sm text-ink">This is the static demo, so it is read-only.</p>
           <p className="mt-2 text-sm text-ink-muted">
             Run the real stack to schedule your own. One command boots the API, the dashboard,
             Postgres, and Redis, with the seed data this demo shows.
@@ -126,7 +136,8 @@ export default function NewJobPage() {
         <ButtonLink
           href="https://github.com/TDSxJONEY/cronhaus#run-it"
           variant="primary"
-          className="w-auto"
+          size="sm"
+          icon={<PlusIcon className="h-3.5 w-3.5" />}
         >
           docker compose up
         </ButtonLink>
@@ -135,16 +146,23 @@ export default function NewJobPage() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="max-w-3xl space-y-6">
+    <form onSubmit={onSubmit} noValidate className="max-w-4xl space-y-6">
       <PageHeader
-        title="Create job"
-        description="An HTTP call, a schedule, and the guarantees that go with it."
+        eyebrow="New job"
+        title="Schedule an HTTP call"
+        description="Name it, point it at a target, choose when it fires, and decide how hard it should retry."
         actions={
           <>
-            <ButtonLink href="/jobs" variant="secondary">
+            <ButtonLink href="/jobs" variant="secondary" size="sm">
               Cancel
             </ButtonLink>
-            <Button type="submit" variant="primary" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={!canSubmit}
+              icon={<PlusIcon className="h-3.5 w-3.5" />}
+            >
               {submitting ? "Creating…" : "Create job"}
             </Button>
           </>
@@ -153,61 +171,65 @@ export default function NewJobPage() {
 
       {error === null ? null : <Alert tone="bad">{error}</Alert>}
 
-      <Panel title="Job">
-        <div className="space-y-4">
-          <Field label="Name" htmlFor="name" error={fieldErrors.name}>
-            <Input
-              id="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="keep-alive ping"
-              aria-invalid={nameValid ? undefined : true}
-            />
-          </Field>
-          <p className="text-xs text-ink-muted">
-            What you will recognise it by in the run log. It has no effect on the request.
-          </p>
-        </div>
-      </Panel>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Job" description="The identity you will recognise in the run log." className="lg:col-span-1" bordered>
+          <div className="p-4">
+            <Field label="Name" htmlFor="name" error={fieldErrors.name}>
+              <Input
+                id="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="keep-alive ping"
+                aria-invalid={nameValid ? undefined : true}
+              />
+            </Field>
+            <p className="mt-3 text-xs text-ink-faint">
+              The name has no effect on the request — it is only what you read later.
+            </p>
+          </div>
+        </Panel>
 
-      <Panel title="Target">
-        <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-          <Field
-            label="Target URL"
-            htmlFor="targetUrl"
-            error={fieldErrors.targetUrl ?? (targetValid ? null : "Must be an http(s) URL.")}
-          >
-            <Input
-              id="targetUrl"
-              className="font-mono"
-              value={targetUrl}
-              onChange={(event) => setTargetUrl(event.target.value)}
-              placeholder="https://example.com/health"
-              aria-invalid={targetValid ? undefined : true}
-            />
-          </Field>
-          <Field label="Method" htmlFor="method">
-            <Select
-              id="method"
-              value={method}
-              onChange={(event) => setMethod(event.target.value)}
+        <Panel title="Target" description="What gets called when the job fires." className="lg:col-span-2" bordered>
+          <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto]">
+            <Field
+              label="Target URL"
+              htmlFor="targetUrl"
+              error={targetError}
             >
-              {METHODS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <p className="mt-2 text-xs text-ink-muted">
-          The URL is snapshotted when a run is created, so later edits to the job never change
-          what an earlier attempt sent.
-        </p>
-      </Panel>
+              <Input
+                id="targetUrl"
+                className="num"
+                value={targetUrl}
+                onChange={(event) => {
+                  setTargetUrl(event.target.value);
+                  setTouched((current) => ({ ...current, targetUrl: true }));
+                }}
+                onBlur={() => setTouched((current) => ({ ...current, targetUrl: true }))}
+                placeholder="https://example.com/health"
+                aria-invalid={targetError === null ? undefined : true}
+              />
+            </Field>
+            <Field label="Method" htmlFor="method">
+              <Select id="method" value={method} onChange={(event) => setMethod(event.target.value)}>
+                {METHODS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
+            The request is snapshotted when a run is created, so later edits to the job never change
+            what an earlier attempt sent.
+          </p>
+        </Panel>
+      </div>
 
       <Panel
         title="Schedule"
+        description="Cron for recurring work, one-off for a single future fire."
+        bordered
         actions={
           <div className="flex gap-2" role="group" aria-label="Schedule type">
             <Button
@@ -229,61 +251,73 @@ export default function NewJobPage() {
           </div>
         }
       >
-        {scheduleType === "cron" ? (
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
-              <Field
-                label="Cron expression"
-                htmlFor="cron"
-                error={fieldErrors.cronExpression ?? (cronValid ? null : "Not a valid cron expression for this timezone.")}
-              >
-                <Input
-                  id="cron"
-                  className="font-mono"
-                  value={cronExpression}
-                  onChange={(event) => setCronExpression(event.target.value)}
-                  aria-invalid={cronValid ? undefined : true}
-                />
-              </Field>
-              <Field label="Timezone" htmlFor="timezone" error={fieldErrors.timezone}>
-                <Input
-                  id="timezone"
-                  className="font-mono"
-                  value={timezone}
-                  onChange={(event) => setTimezone(event.target.value)}
-                />
-              </Field>
-            </div>
-            {cronValid ? (
-              <div className="rounded-md border border-hairline bg-surface p-3">
-                <div className="text-xs uppercase tracking-wide text-ink-muted">Next 5 runs</div>
-                <ul className="mt-2 space-y-1 font-mono text-xs text-ink">
-                  {preview.map((time) => (
-                    <li key={time.toISOString()}>{formatTimestamp(time.toISOString())}</li>
-                  ))}
-                </ul>
+        <div className="grid gap-4 p-4">
+          {scheduleType === "cron" ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+                <Field
+                  label="Cron expression"
+                  htmlFor="cron"
+                  error={cronError}
+                >
+                  <Input
+                    id="cron"
+                    className="num"
+                    value={cronExpression}
+                    onChange={(event) => {
+                      setCronExpression(event.target.value);
+                      setTouched((current) => ({ ...current, cronExpression: true }));
+                    }}
+                    aria-invalid={cronError === null ? undefined : true}
+                  />
+                </Field>
+                <Field label="Timezone" htmlFor="timezone" error={fieldErrors.timezone}>
+                  <Input
+                    id="timezone"
+                    className="num"
+                    value={timezone}
+                    onChange={(event) => setTimezone(event.target.value)}
+                  />
+                </Field>
               </div>
-            ) : null}
-          </div>
-        ) : (
-          <Field
-            label="Run at"
-            htmlFor="runAt"
-            error={fieldErrors.runAt ?? (runAtValid ? null : "Pick a time in the future.")}
-          >
-            <Input
-              id="runAt"
-              type="datetime-local"
-              value={runAt}
-              onChange={(event) => setRunAt(event.target.value)}
-              aria-invalid={runAtValid ? undefined : true}
-            />
-          </Field>
-        )}
+              {cronValid ? (
+                <div className="rounded-md border border-hairline bg-surface-2 p-3">
+                  <div className="text-2xs font-medium uppercase tracking-[0.14em] text-ink-faint">
+                    Next 5 runs
+                  </div>
+                  <ul className="mt-2 space-y-1">
+                    {preview.map((time) => (
+                      <li key={time.toISOString()} className="num text-xs text-ink">
+                        {formatTimestamp(time.toISOString())}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <Field
+              label="Run at"
+              htmlFor="runAt"
+              error={runAtError}
+            >
+              <Input
+                id="runAt"
+                type="datetime-local"
+                value={runAt}
+                onChange={(event) => {
+                  setRunAt(event.target.value);
+                  setTouched((current) => ({ ...current, runAt: true }));
+                }}
+                aria-invalid={runAtError === null ? undefined : true}
+              />
+            </Field>
+          )}
+        </div>
       </Panel>
 
-      <Panel title="Reliability">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <Panel title="Reliability" description="How hard the job tries before it lands in the dead-letter queue." bordered>
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
           <Field label="Max attempts" htmlFor="maxAttempts" error={fieldErrors.maxAttempts}>
             <Input
               id="maxAttempts"
@@ -305,9 +339,9 @@ export default function NewJobPage() {
             />
           </Field>
         </div>
-        <p className="mt-2 text-xs text-ink-muted">
-          Retries wait {backoffSummary()}. A run that exhausts its attempts lands in the
-          dead-letter queue, where it can be replayed as a new run.
+        <p className="border-t border-hairline px-4 py-3 text-xs text-ink-faint">
+          Retries wait {backoffSummary()}. Replay from the dead-letter queue starts a new run from
+          the same request.
         </p>
       </Panel>
     </form>
