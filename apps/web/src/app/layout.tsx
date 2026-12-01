@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 import { CommandPalette } from "./command-palette";
+import { ButtonLink } from "../components/ui";
+import { PrimaryNav } from "../components/primary-nav";
+import { ToastProvider } from "../components/toast";
 import { DEMO_MODE } from "../lib/data-source";
 
 export const metadata: Metadata = {
@@ -12,24 +16,30 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="dark">
       <body className="min-h-screen bg-canvas text-ink">
-        <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6">
-          <header className="flex items-center justify-between border-b border-hairline py-4">
+        <ToastProvider>
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-accent-ink"
+        >
+          Skip to content
+        </a>
+        <div className="mx-auto flex min-h-screen max-w-7xl flex-col px-4 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline py-4">
             <div className="flex items-baseline gap-3">
-              <span className="text-base font-semibold tracking-tight">Cronhaus</span>
-              <span className="font-mono text-xs text-ink-muted">scheduled jobs, guaranteed</span>
+              <Link href="/" className="text-base font-semibold tracking-tight hover:text-accent">
+                Cronhaus
+              </Link>
+              <span className="hidden font-mono text-xs text-ink-muted sm:inline">
+                scheduled jobs, guaranteed
+              </span>
             </div>
-            <nav className="flex items-center gap-5 text-sm text-ink-muted">
-              <a className="hover:text-ink" href="/jobs">
-                Jobs
-              </a>
-              <a className="hover:text-ink" href="/runs">
-                Runs
-              </a>
-              <a className="hover:text-ink" href="/dead-letter">
-                Dead letter
-              </a>
+            <PrimaryNav />
+            <div className="flex items-center gap-2">
+              <ButtonLink href="/jobs/new" variant="primary" size="sm">
+                New job
+              </ButtonLink>
               <CommandPalette />
-            </nav>
+            </div>
           </header>
           {DEMO_MODE ? (
             <p className="border-b border-warn/20 bg-warn/5 py-2 text-center text-xs text-warn">
@@ -43,8 +53,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               to use Cronhaus on your own jobs.
             </p>
           ) : null}
-          <main className="flex-1 py-8">{children}</main>
+          <main id="main" className="flex-1 py-6 sm:py-8">
+            {children}
+          </main>
         </div>
+        </ToastProvider>
       </body>
     </html>
   );

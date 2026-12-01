@@ -1,26 +1,50 @@
 @import "tailwindcss";
 
 /*
- * Design tokens — the operator register from the blueprint: near-black canvas,
- * white hairline borders, one accent, status colours that match the machine
- * states they stand for.
+ * Design tokens — one source for the operator register.
  *
- * Dark-first: the light values are a fallback for `prefers-color-scheme`, not a
- * second theme to maintain.
+ * Direction (locked): near-black canvas, slightly raised surfaces, hairline
+ * borders, one lime accent reserved for primary action and current location,
+ * and semantic colour only for real run/job state. No gradients, no glass, no
+ * decorative surfaces: an operations tool earns trust by being legible.
+ *
+ * Dark-first is the only theme in this milestone. The previous "light fallback"
+ * comment claimed a theme that did not exist, so it is gone rather than left to
+ * mislead the next reader.
  */
 @theme {
+  /* Surfaces, from deepest to most raised. */
   --color-canvas: #0a0a0b;
-  --color-panel: #111113;
+  --color-surface: #101013;
+  --color-surface-raised: #15151a;
+
+  /* Two hairline weights, because a border that separates a table row is not
+     the same weight as one that bounds an input. */
   --color-hairline: rgba(255, 255, 255, 0.08);
-  --color-hairline-strong: rgba(255, 255, 255, 0.16);
+  --color-hairline-strong: rgba(255, 255, 255, 0.18);
+
+  /* Muted is a real text colour, not a decoration: 4.5:1 against every surface
+     above, which is why it is lighter than the previous value. */
   --color-ink: #f4f4f5;
-  --color-ink-muted: #8b8b93;
+  --color-ink-muted: #a1a1aa;
+
+  /* One accent. `accent-ink` is the text placed on top of it, so the primary
+     button never guesses at contrast. */
   --color-accent: #c8f751;
+  --color-accent-ink: #0a0a0b;
+
+  /* Status is colour plus text, never colour alone. */
   --color-ok: #34d399;
   --color-warn: #fbbf24;
   --color-bad: #fb7185;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Focus is a token, not an ad-hoc outline per component. */
+  --color-focus: #c8f751;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 :root {
@@ -33,9 +57,38 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Dense operator tables: 36px rows, hairline separators, no card shadows. */
+/* One focus ring for the whole app. Components add `focus-visible:` styling
+   only where the default is not enough, never a different ring. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Dense operator table row: 44px rather than 36, so a row is a target. */
 @utility row-36 {
   height: 2.25rem;
+}
+
+@utility row-44 {
+  height: 2.75rem;
+}
+
+/* Selection inherits the accent, so the reading position is visible. */
+::selection {
+  background: color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

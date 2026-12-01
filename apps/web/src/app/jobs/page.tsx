@@ -1,5 +1,6 @@
 ﻿import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DEMO_MODE } from "../../lib/data-source.js";
 import { isNotFoundError } from "../../lib/api.js";
 import { createDataSource, demoNow } from  "../../lib/data-source.js";
 import { LoadFailure } from "../../lib/states.js";
@@ -23,7 +24,10 @@ export default async function JobsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const api = createDataSource();
-  const params = await searchParams;
+  // A static export has no request to read a cursor from; it renders the
+  // fixture list once. Awaiting searchParams unconditionally would make the
+  // demo build impossible, which is how this was caught.
+  const params = DEMO_MODE ? {} : await searchParams;
   const cursor = typeof params.cursor === "string" ? params.cursor : null;
 
   let jobs: Awaited<ReturnType<typeof api.listJobs>>["items"] = [];
