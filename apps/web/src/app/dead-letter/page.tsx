@@ -8,23 +8,26 @@ import {
   ButtonLink,
   EmptyState,
   PageHeader,
-  Panel,
   Pagination,
+  Panel,
   Table,
   Td,
   Th,
 } from "../../components/ui";
+import { ArrowRightIcon, ReplayIcon } from "../../components/icons";
 
 /**
- * Dead-letter queue — the screen that makes the whole product legible.
+ * Dead-letter queue — the failure recovery workspace.
  *
  * Every row here is a run that failed through its whole attempt budget, and every
  * row has a Replay button that inserts a new run rather than mutating the dead
  * one. The dead row is never touched, so the queue stays an audit trail of what
  * actually went wrong.
  *
- * Job names travel with each run rather than being joined from a partial job
- * page, so a long queue does not start calling its own jobs "deleted".
+ * The page is organised around the three questions an operator asks: what failed,
+ * why did it fail, and what does replaying do? Job names travel with each run
+ * rather than being joined from a partial job page, so a long queue does not
+ * start calling its own jobs "deleted".
  */
 
 export const dynamic = "force-dynamic";
@@ -50,20 +53,20 @@ export default async function DeadLetterPage({
     return (
       <section className="space-y-6">
         <PageHeader
-          title="Dead letter"
-          description="Runs that exhausted their attempts. Replaying one inserts a new run — the original is never modified."
+          eyebrow="Recovery"
+          title="Nothing is waiting to be replayed"
+          description="Runs that exhausted their attempts land here. Replaying one inserts a new run — the original is never modified."
         />
         <EmptyState
-          title="Nothing in the dead-letter queue"
+          title="The dead-letter queue is empty"
           description={
             <>
               Point a job at <code className="font-mono text-ink">/api/test-sink?status=503</code> to
-              watch a run retry, exhaust its attempts, and land here. Replay then starts a new run
-              from the same request.
+              watch a run retry, exhaust its attempts, and land here.
             </>
           }
           action={
-            <ButtonLink href="/jobs/new" variant="primary">
+            <ButtonLink href="/jobs/new" variant="primary" size="sm">
               Create a job
             </ButtonLink>
           }
@@ -75,6 +78,7 @@ export default async function DeadLetterPage({
   return (
     <section className="space-y-5">
       <PageHeader
+        eyebrow="Recovery"
         title="Dead letter"
         description="Runs that exhausted their attempts. Replaying one inserts a new run — the original is never modified."
       />
@@ -91,39 +95,44 @@ export default async function DeadLetterPage({
         </thead>
         <tbody>
           {dead.items.map((run) => (
-            <tr key={run.id} className="border-b border-hairline hover:bg-white/2 last:border-0">
+            <tr key={run.id} className="border-b border-hairline transition-colors last:border-0 hover:bg-white/[0.025]">
               <Td className="px-4">
-                {run.jobName === null || run.jobName === undefined ? (
-                  <span className="font-mono text-xs text-ink-muted">unknown job</span>
-                ) : (
-                  <Link href={`/jobs/${run.jobId}`} className="hover:text-accent">
-                    {run.jobName}
-                  </Link>
-                )}
-                <div className="font-mono text-xs text-ink-muted">
-                  {targetFrom(run.requestSnapshot)}
+                <div className="flex flex-col">
+                  {run.jobName === null || run.jobName === undefined ? (
+                    <span className="text-sm text-ink">unknown job</span>
+                  ) : (
+                    <Link href={`/jobs/${run.jobId}`} className="truncate text-sm text-ink hover:text-accent">
+                      {run.jobName}
+                    </Link>
+                  )}
+                  <span className="num text-xs text-ink-faint">{targetFrom(run.requestSnapshot)}</span>
                 </div>
               </Td>
-              <Td className="font-mono text-xs text-ink">
+              <Td className="num text-xs text-ink">
                 {run.maxAttempts === null || run.maxAttempts === undefined
                   ? run.attempt
                   : attemptLabel(run.attempt, run.maxAttempts)}
               </Td>
               <Td>
-                <span className="font-mono text-xs text-bad">{errorLabel(run.errorKind)}</span>
-                {run.errorMessage === null ? null : (
-                  <div className="text-xs text-ink-muted">{run.errorMessage}</div>
-                )}
-                <div className="font-mono text-xs text-ink-muted">
-                  HTTP {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
+                <div className="space-y-1">
+                  <span className="text-xs font-medium text-bad">{errorLabel(run.errorKind)}</span>
+                  {run.errorMessage === null ? null : (
+                    <div className="text-xs text-ink-muted">{run.errorMessage}</div>
+                  )}
+                  <div className="num text-xs text-ink-faint">
+                    HTTP {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
+                  </div>
                 </div>
               </Td>
-              <Td className="font-mono text-xs text-ink-muted">
-                {formatTimestamp(run.finishedAt ?? run.scheduledFor)}
-              </Td>
+              <Td className="num text-xs text-ink-muted">{formatTimestamp(run.finishedAt ?? run.scheduledFor)}</Td>
               <Td>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <ButtonLink href={`/runs/${run.id}`} variant="secondary" size="sm">
+                  <ButtonLink
+                    href={`/runs/${run.id}`}
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowRightIcon className="h-3.5 w-3.5" />}
+                  >
                     View run
                   </ButtonLink>
                   <ReplayButton runId={run.id} />
@@ -136,28 +145,36 @@ export default async function DeadLetterPage({
 
       <ul className="space-y-3 md:hidden">
         {dead.items.map((run) => (
-          <li key={run.id} className="rounded-lg border border-hairline bg-surface p-4">
+          <li key={run.id} className="rounded-lg border border-hairline bg-surface p-4 shadow-panel">
             <div className="flex items-start justify-between gap-3">
               {run.jobName === null || run.jobName === undefined ? (
-                <span className="font-mono text-xs text-ink-muted">unknown job</span>
+                <span className="text-sm text-ink">unknown job</span>
               ) : (
-                <Link href={`/jobs/${run.jobId}`} className="font-medium hover:text-accent">
-                  {run.jobName}
+                <Link href={`/jobs/${run.jobId}`} className="min-w-0 text-sm text-ink hover:text-accent">
+                  <span className="block truncate">{run.jobName}</span>
+                  <span className="num mt-0.5 block text-xs text-ink-faint">
+                    {targetFrom(run.requestSnapshot)}
+                  </span>
                 </Link>
               )}
-              <span className="font-mono text-xs text-ink-muted">
+              <span className="num text-xs text-ink-faint">
                 {formatTimestamp(run.finishedAt ?? run.scheduledFor)}
               </span>
             </div>
-            <p className="mt-2 text-xs text-bad">{errorLabel(run.errorKind)}</p>
+            <p className="mt-2 text-xs font-medium text-bad">{errorLabel(run.errorKind)}</p>
             {run.errorMessage === null ? null : (
               <p className="mt-1 font-mono text-xs text-ink-muted">{run.errorMessage}</p>
             )}
-            <p className="mt-2 font-mono text-xs text-ink-muted">
+            <p className="num mt-2 text-xs text-ink-faint">
               HTTP {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <ButtonLink href={`/runs/${run.id}`} variant="secondary" size="sm">
+            <div className="mt-4 flex flex-wrap gap-2">
+              <ButtonLink
+                href={`/runs/${run.id}`}
+                variant="secondary"
+                size="sm"
+                icon={<ArrowRightIcon className="h-3.5 w-3.5" />}
+              >
                 View run
               </ButtonLink>
               <ReplayButton runId={run.id} />
@@ -166,7 +183,7 @@ export default async function DeadLetterPage({
         ))}
       </ul>
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <Pagination
           newerHref={cursor === null ? null : "/dead-letter"}
           olderHref={
@@ -177,10 +194,15 @@ export default async function DeadLetterPage({
           endLabel="end of queue"
         />
         <Panel>
-          <p className="text-xs text-ink-muted">
-            {dead.items.length} run{dead.items.length === 1 ? "" : "s"} awaiting replay · replay
-            inserts a new run; nothing here is modified.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <p className="text-xs text-ink-faint">
+              {dead.items.length} run{dead.items.length === 1 ? "" : "s"} awaiting replay · replay
+              inserts a new run; nothing here is modified.
+            </p>
+            <ButtonLink href="/runs?state=dead" variant="secondary" size="sm" icon={<ReplayIcon className="h-3.5 w-3.5" />}>
+              Open in run log
+            </ButtonLink>
+          </div>
         </Panel>
       </div>
     </section>
