@@ -7,11 +7,11 @@
  * it is what carries the meaning.
  */
 
-type IconProps = { className?: string | undefined };
+type IconProps = { className?: string | undefined; style?: React.CSSProperties | undefined };
 
 const base = "h-4 w-4 shrink-0";
 
-function Icon({ children, className }: { children: React.ReactNode; className?: string | undefined }) {
+function Icon({ children, className, style }: { children: React.ReactNode; className?: string | undefined; style?: React.CSSProperties | undefined }) {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -21,6 +21,7 @@ function Icon({ children, className }: { children: React.ReactNode; className?: 
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className === undefined ? base : className}
+      style={style}
       aria-hidden="true"
       focusable="false"
     >
