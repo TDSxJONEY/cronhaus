@@ -43,6 +43,25 @@ any static host (or `npx serve apps/web/out`) to share a link that always works
 and always shows the same numbers. See
 [RUN_LOCAL.md §8](RUN_LOCAL.md) for what a visitor can and cannot do.
 
+### The dashboard
+
+The dashboard is built for one job: answer "is anything wrong?" and then let you
+fix it.
+
+- **Overview** leads with failures needing attention, then the four numbers that
+  give it context: active jobs, runs in 24h, success rate, and dead-letter depth.
+- **Jobs** is an operational index — open a job, run it now, pause or resume it,
+  or delete it with confirmation.
+- **Runs** is the investigation surface. Job, state, HTTP, duration, error, and
+  time filters live in the URL, so a filtered view is linkable.
+- **Run detail** is the audit trail: what was sent, what came back, how long it
+  took, and which attempt of how many it was.
+- **Dead letter** is the recovery surface. Replay always inserts a new run; the
+  dead row is never modified.
+
+The layout is desktop-first but usable at phone widths: dense tables on desktop,
+stacked cards on mobile.
+
 ### Pointing the dashboard at another API
 
 The API base URL is baked into the dashboard image at build time (Next inlines
@@ -75,6 +94,7 @@ npm install
 npm run build          # build every workspace
 npm run typecheck      # strict, across core/api/web
 npm run test           # includes the Postgres-backed suites when available
+npm run test:e2e -w @cronhaus/web    # dashboard smoke suite; needs the stack on :3000
 ```
 
 The queue guarantees are only real against a real Postgres, so the integration
@@ -103,12 +123,18 @@ CRONHAUS_TEST_DATABASE_URL=postgres://cronhaus:cronhaus@localhost:5432/cronhaus_
   what failed and what was retried.
 
 `GET /v1/templates` returns the three built-in templates (keep-alive pinger,
-job-board alerts, DSA revision reminders) as ready-to-post job payloads.
+job-board alerts, DSA revision reminders) as ready-to-post job payloads. The
+dashboard can create, pause, resume, run now, and delete jobs; it does not yet
+expose the template catalogue, editing a job's request, or key management as
+screens — those remain API operations.
 
 ## Status
 
-v0.1 (core engine + operator surface) complete — see the version checklist in
-PROJECT_MEMORY.md.
+v0.3 is complete: webhooks, API keys, run-now idempotency, alerts, and the
+operator dashboard. The dashboard redesign is delivered on the
+`feature/cronhaus-ux-overhaul` branch — a shared design system, job lifecycle
+actions, corrected run filtering/paging, and a permanent Playwright smoke suite.
+See the version checklist in PROJECT_MEMORY.md.
 
 ## Measured performance
 

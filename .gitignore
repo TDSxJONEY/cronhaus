@@ -27,3 +27,6 @@ Thumbs.db
 
 # docker local data
 .docker-data/
+# Playwright
+test-results/
+playwright-report/
