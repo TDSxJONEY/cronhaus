@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
 import { DEMO_MODE } from "../lib/data-source.js";
-import type { ActionButtons as ActionButtonsType } from "./action-buttons.js";
+import type { ActionButtons as ActionButtonsType, JobLifecycleActions as JobLifecycleActionsType } from "./action-buttons.js";
 
 /**
  * Dashboard buttons that mutate through server actions.
@@ -18,6 +18,11 @@ const ActionButtons = dynamic<ComponentProps<typeof ActionButtonsType>>(
   { ssr: false },
 );
 
+const JobLifecycleActions = dynamic<ComponentProps<typeof JobLifecycleActionsType>>(
+  () => import("./action-buttons.js").then((mod) => mod.JobLifecycleActions),
+  { ssr: false },
+);
+
 export function ReplayButton({ runId }: { runId: string }) {
   if (DEMO_MODE) return null;
   return <ActionButtons kind="replay" id={runId} />;
@@ -26,4 +31,10 @@ export function ReplayButton({ runId }: { runId: string }) {
 export function RunNowButton({ jobId }: { jobId: string }) {
   if (DEMO_MODE) return null;
   return <ActionButtons kind="run-now" id={jobId} />;
+}
+
+/** Pause/resume and delete. The whole job row, not just its schedule, changes. */
+export function JobActions({ job }: { job: ComponentProps<typeof JobLifecycleActionsType>["job"] }) {
+  if (DEMO_MODE) return null;
+  return <JobLifecycleActions job={job} />;
 }

@@ -26,3 +26,11 @@ export async function runJobNow(_jobId: string): Promise<ActionResult> {
 export async function replayDeadRun(_runId: string): Promise<ActionResult> {
   return { ok: false, message: REFUSAL };
 }
+
+export async function setJobEnabled(_jobId: string, _enabled: boolean): Promise<ActionResult> {
+  return { ok: false, message: REFUSAL };
+}
+
+export async function deleteJobAction(_jobId: string): Promise<ActionResult> {
+  return { ok: false, message: REFUSAL };
+}
