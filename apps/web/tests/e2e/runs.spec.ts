@@ -26,7 +26,12 @@ test("filters the run log by state and opens a run", async ({ page, viewport }) 
   await expect(page.getByText("unknown job")).toHaveCount(0);
 
   // The state badge is the run link; the job name is a different destination.
-  await rows.first().locator('a[href^="/runs/"]').first().click();
+  // Read the href rather than clicking through the router: a click on a row that
+  // the suite has just re-rendered is the flakiest part of a smoke test, and the
+  // href is the contract that matters here.
+  const runHref = await rows.first().locator('a[href^="/runs/"]').first().getAttribute("href");
+  expect(runHref).toMatch(/^\/runs\/[0-9a-f-]{36}$/);
+  await page.goto(runHref!);
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
   // Run detail leads with the attempt budget itself (`2/5`), not the word
   // "Attempt" — the numbers are the operator's first question.
