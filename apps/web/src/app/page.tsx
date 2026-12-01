@@ -55,11 +55,6 @@ export default async function Home() {
       <PageHeader
         title="Overview"
         description="Every job runs with proof, or lands in the dead-letter queue."
-        actions={
-          <ButtonLink href="/jobs/new" variant="primary">
-            New job
-          </ButtonLink>
-        }
       />
 
       {hasAttention ? (

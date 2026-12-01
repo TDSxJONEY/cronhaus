@@ -5,7 +5,7 @@ import { isNotFoundError } from "../../lib/api.js";
 import { createDataSource, demoNow } from "../../lib/data-source.js";
 import { formatRelative, formatTimestamp, truncateTarget } from "../../lib/format.js";
 import { LoadFailure } from "../../lib/states.js";
-import { JobActions } from "../components.js";
+import { JobActions, RunNowButton } from "../components.js";
 import {
   Badge,
   ButtonLink,
@@ -64,11 +64,6 @@ export default async function JobsPage({
         <PageHeader
           title="Jobs"
           description="Every schedule is durable: it fires with proof or it lands in the dead-letter queue."
-          actions={
-            <ButtonLink href="/jobs/new" variant="primary">
-              New job
-            </ButtonLink>
-          }
         />
         <EmptyState
           title="No jobs yet"
@@ -131,6 +126,7 @@ export default async function JobsPage({
               </Td>
               <Td>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  <RunNowButton jobId={job.id} />
                   <JobActions job={job} />
                 </div>
               </Td>
@@ -171,6 +167,7 @@ export default async function JobsPage({
               </div>
             </dl>
             <div className="mt-3 flex flex-wrap gap-2">
+              <RunNowButton jobId={job.id} />
               <JobActions job={job} />
             </div>
           </li>
