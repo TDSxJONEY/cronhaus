@@ -39,6 +39,9 @@ interface RawRunRow {
   error_kind: string | null;
   error_message: string | null;
   created_at: Date;
+  /** Present only where the caller joins the jobs table for operator context. */
+  job_name?: string | null;
+  max_attempts?: number | string | null;
 }
 
 export function toRunRow(row: RawRunRow): RunRow {
@@ -59,8 +62,28 @@ export function toRunRow(row: RawRunRow): RunRow {
     errorKind: row.error_kind as ErrorKind | null,
     errorMessage: row.error_message,
     createdAt: new Date(row.created_at),
+    // Joined in only where the question is about a job, not about the queue —
+    // the claim and finish paths never ask for either.
+    ...(row.job_name === undefined ? {} : { jobName: row.job_name }),
+    ...(row.max_attempts === undefined || row.max_attempts === null
+      ? {}
+      : { maxAttempts: Number(row.max_attempts) }),
   };
 }
+
+/**
+ * The run read with its job joined in.
+ *
+ * `left join` rather than `join`: an orphaned run is still a run, and the
+ * dashboard must show one whose job was removed rather than drop the row from
+ * history. The callers learn that from `jobName === null`, which is why the API
+ * sends the null through instead of substituting an "Unknown" string.
+ */
+const RUN_WITH_JOB_SELECT = `
+  select r.*, j.name as job_name, j.max_attempts
+    from runs r
+    left join jobs j on j.id = r.job_id
+`;
 
 /*
  * Per-job concurrency has to be enforced from inside one statement, which rules
@@ -336,7 +359,10 @@ export interface ListRunsResult {
 
 /** Read one run by id, in the same row shape every list returns. */
 export async function getRun(pool: Pool, id: string): Promise<RunRow | null> {
-  const { rows } = await pool.query<RawRunRow>("select * from runs where id = $1", [id]);
+  const { rows } = await pool.query<RawRunRow>(
+    `${RUN_WITH_JOB_SELECT} where r.id = $1`,
+    [id],
+  );
   return rows[0] === undefined ? null : toRunRow(rows[0]);
 }
 
@@ -351,14 +377,14 @@ export async function getRun(pool: Pool, id: string): Promise<RunRow | null> {
 export async function listRuns(pool: Pool, filter: ListRunsFilter): Promise<ListRunsResult> {
   const decoded = filter.cursor === null ? null : decodeCursor(filter.cursor);
   const { rows } = await pool.query<RawRunRow>(
-    `select * from runs
-      where ($1::uuid is null or job_id = $1)
-        and ($2::text is null or state = $2)
+    `${RUN_WITH_JOB_SELECT}
+      where ($1::uuid is null or r.job_id = $1)
+        and ($2::text is null or r.state = $2)
         and ($6::text is null or (
-              coalesce(error_kind, '') || ' ' || coalesce(error_message, '')
+              coalesce(r.error_kind, '') || ' ' || coalesce(r.error_message, '')
             ) ilike '%' || $6 || '%')
-        and ($3::timestamptz is null or (created_at, id) < ($3::timestamptz, $4::uuid))
-      order by created_at desc, id desc
+        and ($3::timestamptz is null or (r.created_at, r.id) < ($3::timestamptz, $4::uuid))
+      order by r.created_at desc, r.id desc
       limit $5`,
     [
       filter.jobId,

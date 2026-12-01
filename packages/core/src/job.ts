@@ -78,4 +78,16 @@ export interface RunRow {
   errorKind: ErrorKind | null;
   errorMessage: string | null;
   createdAt: Date;
+  /**
+   * The owning job's name, where the query joins it in.
+   *
+   * A client that joins page one of `/v1/jobs` itself calls every other job
+   * "deleted", because absence from that page is not absence from the database.
+   * The run record is not authoritative for the job; it is authoritative for
+   * *what was sent* (see `RequestSnapshot`), so these two fields are context the
+   * operator reads, not state the worker acts on.
+   */
+  jobName?: string | null;
+  /** The job's configured attempt budget. Absent where the job is not joined. */
+  maxAttempts?: number | null;
 }

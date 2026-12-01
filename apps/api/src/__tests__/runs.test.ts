@@ -6,10 +6,10 @@
 
 import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claimRuns, finishRun, listRuns } from "../db/runs.js";
+import { claimRuns, finishRun, getRun, listRuns } from "../db/runs.js";
 import { getJob } from "../db/jobs.js";
 import { CursorError } from "../db/cursor.js";
-import { createPool, makeJob, makePool, makeRun } from "./test-db.js";
+import { createPool, cronJobInput, makeJob, makePool, makeRun } from "./test-db.js";
 
 const BACKOFF = { baseMs: 30_000, factor: 4, maxMs: 3_600_000, jitter: "full" as const };
 
@@ -356,6 +356,48 @@ describe.skipIf(!process.env.CRONHAUS_TEST_DATABASE_URL)("runs", () => {
       await expect(
         listRuns(pool, { ...base, cursor: "!!!" })
       ).rejects.toThrow(CursorError);
+    });
+
+    it("carries the job's name and attempt budget, not just its id", async () => {
+      const run = await makeRun(pool);
+
+      const page = await listRuns(pool, { ...base, limit: 10 });
+      expect(page.items[0]!.id).toBe(run.id);
+      // The dashboard must not have to join page one of /v1/jobs itself to
+      // name a run: past the first page that join reads "deleted".
+      expect(page.items[0]!.jobName).toBe(cronJobInput.name);
+      expect(page.items[0]!.maxAttempts).toBe(cronJobInput.maxAttempts);
+    });
+
+    it("names every run in the page, including a job a client join would miss", async () => {
+      // The bug this guards: the dashboard used to join page one of /v1/jobs on
+      // its own, so the second job past that page was reported as "deleted". The
+      // API now carries the name with the run, which is independent of how many
+      // job pages the client happened to fetch.
+      const first = await makeRun(pool);
+      await makeJob(pool);
+      await makeJob(pool);
+      const later = await makeRun(pool);
+
+      const page = await listRuns(pool, { ...base, limit: 10 });
+      expect(page.items.map((r) => r.id)).toEqual([later.id, first.id]);
+      expect(page.items.every((r) => r.jobName === cronJobInput.name)).toBe(true);
+    });
+  });
+
+  describe("getRun", () => {
+    it("joins the job's name and attempt budget", async () => {
+      const run = await makeRun(pool);
+
+      const read = await getRun(pool, run.id);
+      expect(read).not.toBeNull();
+      expect(read!.id).toBe(run.id);
+      expect(read!.jobName).toBe(cronJobInput.name);
+      expect(read!.maxAttempts).toBe(cronJobInput.maxAttempts);
+    });
+
+    it("returns null for a run that does not exist", async () => {
+      expect(await getRun(pool, "00000000-0000-0000-0000-000000000000")).toBeNull();
     });
   });
 });
