@@ -30,3 +30,24 @@ Thumbs.db
 # Playwright
 test-results/
 playwright-report/
+
+# root markdown: keep only README.md
+/*.md
+!README.md
+
+# session notes / memory
+PROJECT_MEMORY.md
+session-*.md
+
+# AI agent tooling files
+.cursorrules
+.cursor/
+.windsurfrules
+.clinerules
+.aider*
+
+# reference material (downloaded zip + extracted sources)
+reference/
+
+# ops runbook
+docs/
