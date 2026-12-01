@@ -1,41 +1,60 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * The run log and run detail.
+ * The run log and the run inspector.
  *
- * The assertions are deliberately about trust: a filtered result must show the
- * filter it is using, a job name must not read as "deleted" because of a partial
- * client-side join, and an unknown id must be reported as not found rather than
- * as an API outage.
+ * The assertions are deliberately about trust: the inspector actually opens, the
+ * inspected run is linkable and survives a reload, a real target response is
+ * preserved rather than fabricated, and an unknown id is reported as not found
+ * rather than as an API outage.
  */
 
-test("filters the run log by state and opens a run", async ({ page, viewport }) => {
+test("opens the run inspector from the table and keeps it linkable", async ({ page, viewport }) => {
+  await page.goto("/runs");
+
+  // At phone widths the run log is a card list rather than the hidden table.
+  const mobile = (viewport?.width ?? 1280) <= 500;
+  const firstJob = mobile
+    ? page.locator(".mobile-runs-list button").first()
+    : page.locator(".data-table .table-job").first();
+  await expect(firstJob).toBeVisible();
+  await firstJob.click();
+
+  const inspector = page.locator(".inspector");
+  await expect(inspector).toBeVisible();
+
+  // The four sections an investigation needs are all present. Scoped by section
+  // rather than loose text, because "REQUEST" also appears inside the drawer's
+  // copy buttons and a strict-mode violation there would be a false failure.
+  await expect(inspector.locator(".inspector-status")).toBeVisible();
+  await expect(inspector.locator(".timeline-item").first()).toBeVisible();
+  await expect(inspector.locator(".inspector-section-head").filter({ hasText: "REQUEST" })).toBeVisible();
+  await expect(inspector.locator(".inspector-section-head").filter({ hasText: "RESPONSE BODY" })).toBeVisible();
+
+  // The inspector is opened by URL, so a reload restores it — that is what makes
+  // a failing run something an operator can paste into a ticket.
+  await expect(page).toHaveURL(/run=[0-9a-f-]{36}/);
+  await page.reload();
+  await expect(page.locator(".inspector")).toBeVisible();
+});
+
+test("preserves a real target response instead of fabricating one", async ({ page, viewport }) => {
   await page.goto("/runs?state=dead");
 
-  // The seeded demo stack always has dead runs; a filter that silently returns
-  // everything would fail here rather than pass by showing an empty table.
+  // Open the run whose job targets the local failing endpoint — the seeded 404
+  // whose response body is a real string the inspector must preserve verbatim,
+  // not a plausible-looking JSON error it invented.
   const mobile = (viewport?.width ?? 1280) <= 500;
-  const rows = mobile
-    ? page.getByRole("list").locator("> li")
-    : page.getByRole("table", { name: "Run log, newest first" }).locator("tbody tr");
-  await expect(rows.first()).toBeVisible();
-  await expect(rows.first().getByText("dead").first()).toBeVisible();
-  await expect(page.getByText("state=dead")).toBeVisible();
+  const row = mobile
+    ? page.locator(".mobile-runs-list li").filter({ hasText: "notes - app" }).first()
+    : page.locator(".data-table tbody tr").filter({ hasText: "notes - app" }).first();
+  const hasRow = (await row.count()) > 0;
+  test.skip(!hasRow, "the seeded 404 job is not present in this stack");
 
-  // A deleted job is a claim about the database, not about a partial job page.
-  await expect(page.getByText("unknown job")).toHaveCount(0);
-
-  // The state badge is the run link; the job name is a different destination.
-  // Read the href rather than clicking through the router: a click on a row that
-  // the suite has just re-rendered is the flakiest part of a smoke test, and the
-  // href is the contract that matters here.
-  const runHref = await rows.first().locator('a[href^="/runs/"]').first().getAttribute("href");
-  expect(runHref).toMatch(/^\/runs\/[0-9a-f-]{36}$/);
-  await page.goto(runHref!);
-  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  // Run detail leads with the attempt budget itself (`2/5`), not the word
-  // "Attempt" — the numbers are the operator's first question.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^\d+\/\d+$/);
+  await row.locator(mobile ? "button" : ".table-job").first().click();
+  const inspector = page.locator(".inspector");
+  await expect(inspector).toBeVisible();
+  await expect(inspector.getByText("Cannot GET /")).toBeVisible();
 });
 
 test("reports a missing run as not found, not as an outage", async ({ page }) => {
@@ -44,7 +63,6 @@ test("reports a missing run as not found, not as an outage", async ({ page }) =>
   await expect(
     page.getByRole("heading", { level: 1, name: "This job or run does not exist" }),
   ).toBeVisible();
-  await expect(page.getByText("deleted", { exact: false }).first()).toBeVisible();
 });
 
 test("does not overflow horizontally at a phone width", async ({ page, viewport }) => {

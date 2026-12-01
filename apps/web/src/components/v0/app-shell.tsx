@@ -121,6 +121,19 @@ export function AppShell({
   return (
     <V0ToastProvider>
       <LegacyToastProvider>
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={() => {
+          const main = document.getElementById("main-content");
+          if (main !== null) {
+            main.setAttribute("tabindex", "-1");
+            main.focus();
+          }
+        }}
+      >
+        Skip to content
+      </a>
       <div className="app-shell" data-theme={theme}>
         <aside className="sidebar">
           <Link className="brand" href="/">
@@ -176,6 +189,11 @@ export function AppShell({
           <button className="icon-button" type="button" aria-label="Toggle theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
             <ThemeIcon />
           </button>
+          {/* Search on touch: Cmd-K does not exist on a phone, and the sidebar
+              trigger is display:none here, so the overlay needs a mobile entry. */}
+          <button className="icon-button" type="button" aria-label="Search jobs" onClick={() => setSearchOpen(true)}>
+            <SearchIcon />
+          </button>
           <Link className="mobile-add" href="/jobs/new" aria-label="New job">
             <PlusIcon />
           </Link>
@@ -203,7 +221,7 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="main-content">
+          <main className="main-content" id="main-content">
             {demo ? (
               <div className="inline-alert" role="status">
                 <ShieldAlertIcon />

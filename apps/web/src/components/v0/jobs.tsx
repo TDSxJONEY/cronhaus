@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { deleteJobAction, runJobNow, setJobEnabled } from "../../app/actions.js";
 import { DEMO_MODE } from "../../lib/data-source.js";
 import type { Job } from "../../lib/api.js";
@@ -75,6 +76,7 @@ export function JobsView({
   nextCursor: string | null;
   cursor: string | null;
 }) {
+  const router = useRouter();
   const { notify } = useV0Toast();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"All" | "Live" | "Paused">("All");
@@ -96,6 +98,7 @@ export function JobsView({
     try {
       const result = await runJobNow(job.id);
       notify(result.ok ? `Run queued for ${job.name}` : result.message);
+      if (result.ok) router.refresh();
     } finally {
       setPendingJobId(null);
     }
@@ -106,6 +109,7 @@ export function JobsView({
     try {
       const result = await setJobEnabled(job.id, !job.enabled);
       notify(result.ok ? (job.enabled ? `${job.name} paused` : `${job.name} resumed`) : result.message);
+      if (result.ok) router.refresh();
     } finally {
       setPendingJobId(null);
     }
@@ -117,6 +121,7 @@ export function JobsView({
     try {
       const result = await deleteJobAction(job.id);
       notify(result.ok ? `${job.name} deleted` : result.message);
+      if (result.ok) router.refresh();
     } finally {
       setPendingJobId(null);
     }

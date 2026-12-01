@@ -48,6 +48,7 @@ export function RunsView({
 }) {
   const [filter, setFilter] = useState<(typeof STATES)[number]>("All");
   const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(selectedRunId);
 
   const jobNames = useMemo(() => new Map(jobs.map((job) => [job.id, job.name])), [jobs]);
 
@@ -63,20 +64,20 @@ export function RunsView({
     });
   }, [runs, filter, query, jobNames]);
 
-  const selected = selectedRunId === null ? null : runs.find((run) => run.id === selectedRunId) ?? null;
+  const selected = selectedId === null ? null : runs.find((run) => run.id === selectedId) ?? null;
 
   function closeInspector(): void {
+    setSelectedId(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("run");
     window.history.replaceState(null, "", url.toString());
   }
 
   function openInspector(id: string): void {
+    setSelectedId(id);
     const url = new URL(window.location.href);
     url.searchParams.set("run", id);
     window.history.replaceState(null, "", url.toString());
-    // Force a re-render so the drawer opens even though the read is from the URL.
-    window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
   return (
@@ -124,8 +125,9 @@ export function RunsView({
           </span>
         </div>
       ) : (
-        <div className="table-scroll">
-          <table className="data-table run-table">
+        <>
+          <div className="table-scroll">
+            <table className="data-table run-table">
             <thead>
               <tr>
                 <th>JOB / RUN ID</th>
@@ -185,7 +187,32 @@ export function RunsView({
               })}
             </tbody>
           </table>
+
+          {/* Mobile: the run log as cards, because the six-column table is
+              unreadable at 360px. Each card opens the same inspector. */}
+          <ul className="mobile-runs-list" style={{ display: "none", gap: 10, listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+            {filtered.map((run) => {
+              const name = run.jobName ?? jobNames.get(run.jobId) ?? "unknown job";
+              return (
+                <li key={run.id} className="queue-summary" style={{ marginBottom: 0, alignItems: "flex-start" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <button type="button" style={{ border: 0, background: "none", padding: 0, color: "var(--text)", fontSize: 11, fontWeight: 600, textAlign: "left" }} onClick={() => openInspector(run.id)}>
+                      {name}
+                    </button>
+                    <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)" }}>
+                      {attemptLabel(run.attempt, run.maxAttempts ?? run.attempt)} · HTTP {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
+                    </div>
+                    <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {typeof run.requestSnapshot === "object" && run.requestSnapshot !== null && "targetUrl" in run.requestSnapshot && typeof (run.requestSnapshot as { targetUrl?: unknown }).targetUrl === "string" ? (run.requestSnapshot as { targetUrl: string }).targetUrl : "—"}
+                    </div>
+                  </div>
+                  <Pill tone={toneFor(run.state)}>{run.state}</Pill>
+                </li>
+              );
+            })}
+          </ul>
         </div>
+        </>
       )}
 
       <div className="list-toolbar" style={{ marginTop: 14, justifyContent: "space-between" }}>
