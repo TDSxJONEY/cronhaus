@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { cx } from "./ui";
+import { AlertIcon, CheckIcon } from "./icons";
 
 /**
  * Toasts for outcomes that happen away from the pointer.
@@ -48,17 +50,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto rounded-md border bg-surface-raised p-3 text-sm shadow-xl transition-opacity ${
-              toast.tone === "ok" ? "border-ok/30 text-ok" : "border-bad/30 text-bad"
-            }`}
+            className={cx(
+              "pointer-events-auto flex items-start gap-2.5 rounded-md border px-3.5 py-3 text-sm shadow-raised backdrop-blur-sm",
+              toast.tone === "ok"
+                ? "border-ok/25 bg-ok/10 text-ok"
+                : "border-bad/25 bg-bad/10 text-bad",
+            )}
           >
-            {toast.message}
+            <span className="mt-0.5">{toast.tone === "ok" ? <CheckIcon /> : <AlertIcon />}</span>
+            <span className="leading-snug">{toast.message}</span>
           </div>
         ))}
       </div>

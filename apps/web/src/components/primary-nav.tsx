@@ -7,7 +7,7 @@ import { cx } from "./ui";
 /**
  * Primary navigation.
  *
- * `aria-current="page"` is the whole point: a dark shell with a lime accent needs
+ * `aria-current="page"` is the whole point: a dark shell with a blue accent needs
  * to say where you are without relying on the reader remembering which link was
  * brighter a moment ago. Client-only because the pathname is a browser concern —
  * the links themselves stay ordinary anchors so they work before hydration.
@@ -24,7 +24,7 @@ export function PrimaryNav() {
   const pathname = usePathname() ?? "/";
 
   return (
-    <nav aria-label="Primary" className="flex flex-wrap items-center gap-1 text-sm">
+    <nav aria-label="Primary" className="flex flex-wrap items-center gap-1">
       {NAV.map((item) => {
         const current = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         return (
@@ -33,8 +33,10 @@ export function PrimaryNav() {
             href={item.href}
             aria-current={current ? "page" : undefined}
             className={cx(
-              "rounded-md px-2 py-1",
-              current ? "bg-white/5 text-ink" : "text-ink-muted hover:bg-white/5 hover:text-ink",
+              "rounded-md px-2.5 py-1.5 text-sm transition-colors",
+              current
+                ? "bg-accent-soft text-accent ring-1 ring-accent/20"
+                : "text-ink-muted hover:bg-white/5 hover:text-ink",
             )}
           >
             {item.label}

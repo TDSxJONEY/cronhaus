@@ -51,7 +51,6 @@ export function Dialog({
         return;
       }
       if (event.key !== "Tab" || panel === null) return;
-      // Trap: cycle through the dialog's own focusable elements.
       const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
       if (focusable.length === 0) return;
       const first = focusable[0]!;
@@ -76,7 +75,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -86,16 +85,16 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-title"
-        className="w-full max-w-md rounded-lg border border-hairline-strong bg-surface-raised p-4 shadow-xl"
+        className="w-full max-w-md rounded-lg border border-hairline-strong/70 bg-surface-raised p-5 shadow-raised"
       >
-        <h2 id="dialog-title" className="text-lg font-semibold tracking-tight">
+        <h2 id="dialog-title" className="text-lg font-semibold tracking-tight text-ink">
           {title}
         </h2>
         {description === undefined ? null : (
           <div className="mt-2 text-sm text-ink-muted">{description}</div>
         )}
         {children === undefined ? null : <div className="mt-4">{children}</div>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-6 flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={onClose}>
             Cancel
           </Button>

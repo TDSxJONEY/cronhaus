@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "./ui";
+import { CheckIcon, CopyIcon } from "./icons";
 
 /**
  * Copy button.
@@ -32,6 +33,7 @@ export function CopyButton({
     window.setTimeout(() => setState("idle"), 2000);
   }
 
+  const icon = state === "copied" ? <CheckIcon /> : <CopyIcon />;
   const text = state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : label;
 
   return (
@@ -42,6 +44,7 @@ export function CopyButton({
       onClick={copy}
       className={className}
       aria-live="polite"
+      icon={icon}
     >
       {text}
     </Button>
