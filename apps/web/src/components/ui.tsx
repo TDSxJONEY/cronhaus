@@ -206,13 +206,16 @@ export function Alert({
 export function Table({
   caption,
   children,
+  className,
 }: {
   /** Announced to assistive tech and shown only when focused. */
   caption: string;
   children: ReactNode;
+  /** Pass `hidden md:block` when the page also renders mobile cards. */
+  className?: string | undefined;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-hairline bg-surface">
+    <div className={cx("overflow-x-auto rounded-lg border border-hairline bg-surface", className)}>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         {children}

@@ -184,7 +184,7 @@ export default async function RunsPage({
         </Panel>
       )}
 
-      <Table caption="Run log, newest first">
+      <Table caption="Run log, newest first" className="hidden md:block">
         <thead>
           <tr>
             <Th>Job</Th>

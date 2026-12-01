@@ -83,14 +83,9 @@ export default async function JobsPage({
       <PageHeader
         title="Jobs"
         description="Every schedule is durable: it fires with proof or it lands in the dead-letter queue."
-        actions={
-          <ButtonLink href="/jobs/new" variant="primary">
-            New job
-          </ButtonLink>
-        }
       />
 
-      <Table caption="Jobs, newest first">
+      <Table caption="Jobs, newest first" className="hidden md:block">
         <thead>
           <tr>
             <Th>Name</Th>

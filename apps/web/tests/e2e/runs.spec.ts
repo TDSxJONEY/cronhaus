@@ -9,12 +9,15 @@ import { expect, test } from "@playwright/test";
  * as an API outage.
  */
 
-test("filters the run log by state and opens a run", async ({ page }) => {
+test("filters the run log by state and opens a run", async ({ page, viewport }) => {
   await page.goto("/runs?state=dead");
 
   // The seeded demo stack always has dead runs; a filter that silently returns
   // everything would fail here rather than pass by showing an empty table.
-  const rows = page.getByRole("table", { name: "Run log, newest first" }).locator("tbody tr");
+  const mobile = (viewport?.width ?? 1280) <= 500;
+  const rows = mobile
+    ? page.getByRole("list").locator("> li")
+    : page.getByRole("table", { name: "Run log, newest first" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   await expect(rows.first().getByText("dead").first()).toBeVisible();
   await expect(page.getByText("state=dead")).toBeVisible();

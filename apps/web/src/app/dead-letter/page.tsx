@@ -79,7 +79,7 @@ export default async function DeadLetterPage({
         description="Runs that exhausted their attempts. Replaying one inserts a new run — the original is never modified."
       />
 
-      <Table caption="Dead-letter queue">
+      <Table caption="Dead-letter queue" className="hidden md:block">
         <thead>
           <tr>
             <Th>Job</Th>
