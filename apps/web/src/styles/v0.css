@@ -1253,6 +1253,16 @@ select:focus-visible {
   display: none;
 }
 
+@media (max-width: 640px) {
+  .data-table {
+    display: none;
+  }
+
+  .mobile-job-list {
+    display: grid !important;
+  }
+}
+
 @media (max-width: 900px) {
   .sidebar {
     width: 190px;
