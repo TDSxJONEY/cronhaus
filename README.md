@@ -48,15 +48,20 @@ and always shows the same numbers. See
 The dashboard is built for one job: answer "is anything wrong?" and then let you
 fix it.
 
-- **Overview** leads with failures needing attention, then the four numbers that
-  give it context: active jobs, runs in 24h, success rate, and dead-letter depth.
-- **Jobs** is an operational index — open a job, run it now, pause or resume it,
-  or delete it with confirmation.
+- **Overview** is a command center. It leads with the failure state and a direct
+  recovery action, then the four numbers that give it context: active jobs, runs
+  in 24h, success rate, and dead-letter depth. Its chart is scaled, time-accurate,
+  and ships a screen-reader table.
+- **Jobs** is a management workspace — open a job, run it now, pause or resume it,
+  or delete it with confirmation. Desktop gets dense rows; phones get purpose-built
+  cards with the same fields.
 - **Runs** is the investigation surface. Job, state, HTTP, duration, error, and
   time filters live in the URL, so a filtered view is linkable.
-- **Run detail** is the audit trail: what was sent, what came back, how long it
-  took, and which attempt of how many it was.
-- **Dead letter** is the recovery surface. Replay always inserts a new run; the
+- **Run detail** is an execution inspector: the failure explained in operational
+  language, attempt and timing context, and syntax-aware request/response panels.
+  JSON is pretty-printed; HTML or plain text is preserved verbatim and never
+  rendered as markup.
+- **Dead letter** is the recovery workspace. Replay always inserts a new run; the
   dead row is never modified.
 
 The layout is desktop-first but usable at phone widths: dense tables on desktop,
@@ -131,10 +136,10 @@ screens — those remain API operations.
 ## Status
 
 v0.3 is complete: webhooks, API keys, run-now idempotency, alerts, and the
-operator dashboard. The dashboard redesign is delivered on the
-`feature/cronhaus-ux-overhaul` branch — a shared design system, job lifecycle
-actions, corrected run filtering/paging, and a permanent Playwright smoke suite.
-See the version checklist in PROJECT_MEMORY.md.
+operator dashboard. The visual redesign is delivered on the
+`feature/cronhaus-visual-redesign` branch — a control-room design system, a
+job-management workspace, and an execution inspector for run detail. See the
+version checklist in PROJECT_MEMORY.md.
 
 ## Measured performance
 
