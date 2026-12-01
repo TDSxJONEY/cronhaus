@@ -1,157 +1,85 @@
 ﻿import Link from "next/link";
-import { createDataSource, demoNow } from  "../lib/data-source.js";
+import { createDataSource, demoNow } from "../lib/data-source.js";
 import type { Stats } from "../lib/api.js";
+import { LoadFailure } from "../lib/states.js";
 import { formatDuration, formatRelative, formatTimestamp, runStateMeta } from "../lib/format.js";
+import { RunsChart } from "../components/runs-chart";
+import {
+  Alert,
+  Badge,
+  ButtonLink,
+  EmptyState,
+  PageHeader,
+  Panel,
+  RunStateBadge,
+  StatCard,
+} from "../components/ui";
 
 /**
- * Overview â€” the operator's first screen.
+ * Overview — the operator's first screen.
  *
- * Everything here is read in one request and rendered on the server, so the first
+ * It answers "what needs my attention" before it answers "how much traffic was
+ * there". A dead-letter depth above zero is the only number on this page that
+ * requires an action, so it gets the banner and the largest share of attention;
+ * the rest is context.
+ *
+ * Everything is read in one request and rendered on the server, so the first
  * paint is the real state of the queue rather than a skeleton that fills in later.
  */
-
-/** A static export has no API to revalidate against, so it renders as-is. */
-
-const TONE_CLASS: Record<string, string> = {
-  ok: "text-ok border-ok/30",
-  warn: "text-warn border-warn/30",
-  bad: "text-bad border-bad/30",
-  muted: "text-ink-muted border-hairline-strong",
-};
-
-function StatCard({
-  label,
-  value,
-  hint,
-  tone = "ink",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone?: "ink" | "ok" | "warn" | "bad";
-}) {
-  return (
-    <div className="rounded-lg border border-hairline bg-panel p-4">
-      <div className="text-xs uppercase tracking-wide text-ink-muted">{label}</div>
-      <div className={`mt-2 font-mono text-2xl ${tone === "ink" ? "text-ink" : TONE_CLASS[tone]}`}>
-        {value}
-      </div>
-      <div className="mt-1 text-xs text-ink-muted">{hint}</div>
-    </div>
-  );
-}
-
-/** "10:00 UTC" â€” an hour bucket is a clock time, not a timestamp. */
-function hourLabel(hour: string): string {
-  const date = new Date(hour);
-  const hh = String(date.getUTCHours()).padStart(2, "0");
-  return `${hh}:00 UTC`;
-}
-
-/**
- * Runs per hour over the last day, as stacked bars.
- *
- * Drawn as plain SVG rather than a charting library: three series, one axis, and
- * no dependency worth its weight. The axis is labelled at both ends so the bars
- * can be read without a hover.
- */
-function RunsChart({ buckets }: { buckets: Stats["buckets"] }) {
-  const width = 680;
-  const height = 160;
-  const barWidth = Math.max(2, Math.floor((width - 40) / Math.max(buckets.length, 1)) - 2);
-  const max = Math.max(1, ...buckets.map((b) => b.succeeded + b.dead + b.inFlight));
-
-  return (
-    <div className="rounded-lg border border-hairline bg-panel p-4">
-      <div className="flex items-baseline justify-between">
-        <div className="text-xs uppercase tracking-wide text-ink-muted">Runs per hour Â· 24h</div>
-        <div className="flex gap-3 text-xs text-ink-muted">
-          <span className="text-ok">â–  succeeded</span>
-          <span className="text-bad">â–  dead</span>
-          <span className="text-warn">â–  in flight</span>
-        </div>
-      </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 w-full" role="img"
-        aria-label="Runs per hour over the last 24 hours">
-        {buckets.map((bucket, index) => {
-          const total = bucket.succeeded + bucket.dead + bucket.inFlight;
-          const x = 20 + index * (barWidth + 2);
-          const scale = (height - 30) / max;
-          let y = height - 20;
-          const segments = [
-            { value: bucket.succeeded, fill: "var(--color-ok)" },
-            { value: bucket.dead, fill: "var(--color-bad)" },
-            { value: bucket.inFlight, fill: "var(--color-warn)" },
-          ];
-          return (
-            <g key={bucket.hour}>
-              {segments.map((segment) => {
-                if (segment.value === 0) return null;
-                const segmentHeight = segment.value * scale;
-                y -= segmentHeight;
-                return (
-                  <rect
-                    key={segment.fill}
-                    x={x}
-                    y={y}
-                    width={barWidth}
-                    height={segmentHeight}
-                    fill={segment.fill}
-                    rx={1}
-                  />
-                );
-              })}
-              <title>{`${hourLabel(bucket.hour)} â€” ${total} run${total === 1 ? "" : "s"}`}</title>
-            </g>
-          );
-        })}
-      </svg>
-      {buckets.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-muted">No runs recorded in the last 24 hours.</p>
-      ) : null}
-    </div>
-  );
-}
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const api = createDataSource();
   let stats: Stats | null = null;
+  let failure: unknown = null;
   try {
     const body = await api.getStats();
     stats = body.stats;
   } catch (error) {
+    failure = error;
     console.error("[overview] stats request failed", error);
   }
 
   if (stats === null) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-        <div className="rounded-lg border border-bad/30 bg-panel p-6">
-          <p className="text-sm text-bad">The Cronhaus API is not reachable.</p>
-          <p className="mt-2 text-sm text-ink-muted">
-            Expected it at <code className="font-mono text-ink">{api.baseUrl}</code>. Start the API
-            (or point <code className="font-mono text-ink">NEXT_PUBLIC_API_URL</code> at it) and
-            reload.
-          </p>
-        </div>
-      </section>
-    );
+    return <LoadFailure error={failure} baseUrl={api.baseUrl} />;
   }
 
-  const successText =
-    stats.successRate === null ? "â€”" : `${Math.round(stats.successRate * 100)}%`;
+  const successText = stats.successRate === null ? "—" : `${Math.round(stats.successRate * 100)}%`;
+  const deadCount = stats.deadLetterDepth;
+  const hasAttention = deadCount > 0;
+  const now = demoNow() ?? new Date();
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Every job runs with proof, or lands in the dead-letter queue.
-        </p>
-      </div>
+      <PageHeader
+        title="Overview"
+        description="Every job runs with proof, or lands in the dead-letter queue."
+        actions={
+          <ButtonLink href="/jobs/new" variant="primary">
+            New job
+          </ButtonLink>
+        }
+      />
+
+      {hasAttention ? (
+        <Alert tone="bad" role="status">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-medium">
+                {deadCount} run{deadCount === 1 ? "" : "s"} exhausted retries and await replay
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Replaying inserts a new run; the dead row stays as the audit trail of what went
+                wrong.
+              </p>
+            </div>
+            <ButtonLink href="/dead-letter" variant="primary">
+              Review dead letter
+            </ButtonLink>
+          </div>
+        </Alert>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -179,22 +107,31 @@ export default async function Home() {
         <StatCard
           label="Dead letter"
           value={String(stats.deadLetterDepth)}
-          hint="awaiting replay"
-          tone={stats.deadLetterDepth === 0 ? "ink" : "bad"}
+          hint={deadCount === 0 ? "nothing awaiting replay" : "awaiting replay"}
+          tone={deadCount === 0 ? "ink" : "bad"}
         />
       </div>
 
-      <RunsChart buckets={stats.buckets} />
+      <RunsChart buckets={stats.buckets} now={now} />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-hairline bg-panel p-4">
-          <div className="text-xs uppercase tracking-wide text-ink-muted">Next runs</div>
+        <Panel title="Next runs">
           {stats.nextRuns.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-muted">
-              No scheduled runs. <Link href="/jobs/new" className="text-accent hover:underline">Create a job</Link>.
-            </p>
+            <EmptyState
+              title="No scheduled runs"
+              description={
+                <>
+                  Nothing is due. Create a job and it will appear here with its fire time.
+                </>
+              }
+              action={
+                <ButtonLink href="/jobs/new" variant="primary">
+                  Create job
+                </ButtonLink>
+              }
+            />
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="space-y-2">
               {stats.nextRuns.map((run) => (
                 <li key={run.id} className="flex items-baseline justify-between gap-3 text-sm">
                   <Link href={`/jobs/${run.id}`} className="hover:text-accent">
@@ -207,38 +144,37 @@ export default async function Home() {
               ))}
             </ul>
           )}
-        </div>
+        </Panel>
 
-        <div className="rounded-lg border border-hairline bg-panel p-4">
-          <div className="text-xs uppercase tracking-wide text-ink-muted">Recent runs</div>
+        <Panel title="Recent runs">
           {stats.recentRuns.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-muted">No runs recorded yet.</p>
+            <EmptyState
+              title="No runs recorded yet"
+              description="Once a job fires, every attempt appears here with its outcome."
+            />
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="space-y-2">
               {stats.recentRuns.map((run) => {
                 const meta = runStateMeta(run.state);
+                const tone = meta.tone === "muted" ? "muted" : meta.tone;
                 return (
                   <li key={run.id} className="flex items-center justify-between gap-3 text-sm">
-                    <Link href={`/jobs/${run.jobId}`} className="truncate hover:text-accent">
+                    <Link href={`/runs/${run.id}`} className="truncate hover:text-accent">
                       {run.jobName}
                     </Link>
                     <span className="flex items-center gap-2 font-mono text-xs text-ink-muted">
-                      {run.httpStatus ?? "â€”"} Â· {formatDuration(run.durationMs)}
-                      <span className={`rounded-full border px-2 py-0.5 ${TONE_CLASS[meta.tone]}`}>
-                        {meta.label}
-                      </span>
+                      {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
+                      <Badge tone={tone}>{meta.label}</Badge>
                     </span>
                   </li>
                 );
               })}
             </ul>
           )}
-        </div>
+        </Panel>
       </div>
 
-      <p className="text-xs text-ink-muted">
-        Read at {formatTimestamp(new Date().toISOString())}.
-      </p>
+      <p className="text-xs text-ink-muted">Read at {formatTimestamp(now.toISOString())}.</p>
     </section>
   );
 }

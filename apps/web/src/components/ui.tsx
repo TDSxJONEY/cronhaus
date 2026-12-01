@@ -16,6 +16,42 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
 }
 
+/* ------------------------------------------------------------------- summary */
+
+const TONE_TEXT_VALUE = {
+  ink: "text-ink",
+  ok: "text-ok",
+  warn: "text-warn",
+  bad: "text-bad",
+} as const;
+
+/**
+ * A single number with the context needed to read it.
+ *
+ * The hint is not decoration: "12" means nothing, "12 of 15 succeeded" is the
+ * rate. These stay plain panels rather than cards with icon flourishes because
+ * the operator is scanning for the one value that is wrong.
+ */
+export function StatCard({
+  label,
+  value,
+  hint,
+  tone = "ink",
+}: {
+  label: string;
+  value: string;
+  hint: ReactNode;
+  tone?: keyof typeof TONE_TEXT_VALUE;
+}) {
+  return (
+    <div className="rounded-lg border border-hairline bg-surface p-4">
+      <div className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</div>
+      <div className={`mt-2 font-mono text-2xl ${TONE_TEXT_VALUE[tone]}`}>{value}</div>
+      <div className="mt-1 text-xs text-ink-muted">{hint}</div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ buttons */
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
