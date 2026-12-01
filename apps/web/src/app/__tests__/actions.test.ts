@@ -9,7 +9,7 @@
 
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createJobAction, replayDeadRun } from "../actions.js";
+import { createJobAction, deleteJobAction, replayDeadRun, setJobEnabled } from "../actions.js";
 import type { JobCreateInput } from "../../lib/api.js";
 
 let server: Server;
@@ -126,5 +126,57 @@ describe("replayDeadRun", () => {
     const result = await replayDeadRun("run-1");
     expect(result.ok).toBe(false);
     expect(result.message).toBe("run is pending");
+  });
+});
+
+describe("setJobEnabled", () => {
+  it("sends only the enabled flag, not a full job replacement", async () => {
+    let seen: { method?: string | undefined; url?: string | undefined; body: string } | undefined;
+    responder = (req, res, body) => {
+      seen = { method: req.method, url: req.url, body };
+      res.writeHead(200).end(JSON.stringify({ job: { id: "job-1" } }));
+    };
+
+    const result = await setJobEnabled("job-1", false);
+    expect(result.ok).toBe(true);
+    expect(seen?.method).toBe("PATCH");
+    expect(seen?.url).toBe("/v1/jobs/job-1");
+    // A partial update: pausing must not rewrite the schedule the operator set.
+    expect(JSON.parse(seen!.body)).toEqual({ enabled: false });
+  });
+
+  it("reports an API rejection as a sentence", async () => {
+    responder = (_req, res) =>
+      res
+        .writeHead(409, { "content-type": "application/json" })
+        .end(JSON.stringify({ error: { code: "conflict", message: "job is running" } }));
+    const result = await setJobEnabled("job-1", true);
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe("job is running");
+  });
+});
+
+describe("deleteJobAction", () => {
+  it("deletes by id and reports success", async () => {
+    let seen: { method?: string | undefined; url?: string | undefined } | undefined;
+    responder = (req, res) => {
+      seen = { method: req.method, url: req.url };
+      res.writeHead(204).end();
+    };
+
+    const result = await deleteJobAction("job-1");
+    expect(result.ok).toBe(true);
+    expect(seen?.method).toBe("DELETE");
+    expect(seen?.url).toBe("/v1/jobs/job-1");
+  });
+
+  it("does not claim success when the API refuses", async () => {
+    responder = (_req, res) =>
+      res
+        .writeHead(404, { "content-type": "application/json" })
+        .end(JSON.stringify({ error: { code: "not_found", message: "job job-1 not found" } }));
+    const result = await deleteJobAction("job-1");
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe("job job-1 not found");
   });
 });

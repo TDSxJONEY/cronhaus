@@ -88,3 +88,47 @@ export async function replayDeadRun(runId: string): Promise<ActionResult> {
     return { ok: false, message: "Replay failed unexpectedly." };
   }
 }
+
+/**
+ * Pause or resume a job.
+ *
+ * A partial update, not a replace: only `enabled` is sent, so pausing a job
+ * cannot quietly rewrite the schedule the operator configured. The API
+ * recomputes `next_run_at` on resume, which is why this returns no cursor.
+ */
+export async function setJobEnabled(jobId: string, enabled: boolean): Promise<ActionResult> {
+  try {
+    await createApi().updateJob(jobId, { enabled });
+    return { ok: true, message: enabled ? "Job resumed" : "Job paused" };
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { ok: false, message: error.message };
+    }
+    if (error instanceof ApiUnreachableError) {
+      return { ok: false, message: "The Cronhaus API is not reachable." };
+    }
+    return { ok: false, message: enabled ? "Could not resume the job." : "Could not pause the job." };
+  }
+}
+
+/**
+ * Delete a job and its runs.
+ *
+ * Destructive, so it is only ever called from a confirm dialog. Deletion
+ * cascades to runs by schema, which the dialog has to say — an operator
+ * deciding whether to delete also decides whether the history goes with it.
+ */
+export async function deleteJobAction(jobId: string): Promise<ActionResult> {
+  try {
+    await createApi().deleteJob(jobId);
+    return { ok: true, message: "Job deleted" };
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { ok: false, message: error.message };
+    }
+    if (error instanceof ApiUnreachableError) {
+      return { ok: false, message: "The Cronhaus API is not reachable." };
+    }
+    return { ok: false, message: "Could not delete the job." };
+  }
+}
