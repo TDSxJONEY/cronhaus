@@ -127,6 +127,30 @@ export async function setJobEnabled(jobId: string, enabled: boolean): Promise<Ac
 }
 
 /**
+ * Update an existing job from the job settings form.
+ *
+ * This is the missing write behind the v0 job settings view: the API already
+ * supports a partial PATCH, and the dashboard needs a server action for it so
+ * the API key stays server-side and writes keep one contract. It sends a full
+ * field set for the fields the form owns, so an edit is a deliberate replace of
+ * those fields rather than a surprise partial update.
+ */
+export async function updateJobAction(id: string, input: Partial<JobCreateInput>): Promise<CreateJobResult> {
+  try {
+    await createApi().updateJob(id, input);
+    return { ok: true, message: "Job saved", fields: [] };
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      return { ok: false, message: error.message, fields: fieldPaths(error.details) };
+    }
+    if (error instanceof ApiUnreachableError) {
+      return { ok: false, message: "The Cronhaus API is not reachable.", fields: [] };
+    }
+    return { ok: false, message: "Could not save the job.", fields: [] };
+  }
+}
+
+/**
  * Delete a job and its runs.
  *
  * Destructive, so it is only ever called from a confirm dialog. Deletion

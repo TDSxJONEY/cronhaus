@@ -241,7 +241,7 @@ export function JobsView({
                     </td>
                     <td>
                       <div className="table-actions">
-                        <Link href={`/jobs/${job.id}`} title="Edit" aria-label={`Edit ${job.name}`}>
+                        <Link href={`/jobs/${job.id}/edit`} title="Edit" aria-label={`Edit ${job.name}`}>
                           <Settings2Icon />
                         </Link>
                         <button

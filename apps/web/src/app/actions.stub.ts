@@ -36,6 +36,10 @@ export async function setJobEnabled(_jobId: string, _enabled: boolean): Promise<
   return { ok: false, message: REFUSAL };
 }
 
+export async function updateJobAction(_id: string, _input: Partial<JobCreateInput>): Promise<CreateJobResult> {
+  return { ok: false, message: REFUSAL, fields: [] };
+}
+
 export async function deleteJobAction(_jobId: string): Promise<ActionResult> {
   return { ok: false, message: REFUSAL };
 }
