@@ -142,7 +142,18 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
   const successRate = stats.successRate === null ? "—" : `${Math.round(stats.successRate * 100)}%`;
   const now = new Date();
   const jobById = new Map(jobs.map((job) => [job.id, job]));
-  const today = `${now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "2-digit", timeZone: "UTC" })} ${now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" })} UTC`;
+  const today = now.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "2-digit",
+    timeZone: "UTC",
+  });
+  const clock = now.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "UTC",
+  });
 
   return (
     <>
@@ -154,7 +165,7 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
         </div>
         <div className="today-label">
           {today}
-          <span>{now.toISOString().slice(11, 16)} UTC</span>
+          <span>{clock} UTC</span>
         </div>
       </div>
 
@@ -165,7 +176,7 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
             <b>{dead} runs exhausted retries</b>
             <small>Review failed executions and replay them as new runs.</small>
           </span>
-          <Link href="/dead-letter">
+          <Link className="inline-alert-action" href="/dead-letter">
             Review dead letter <ArrowRightIcon />
           </Link>
         </div>
@@ -197,7 +208,6 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
                 className={range === "24h" ? "selected" : ""}
                 aria-pressed={range === "24h"}
                 disabled={range !== "24h"}
-                title={range === "24h" ? undefined : "Range aggregation is not yet exposed by /v1/stats"}
               >
                 {range}
               </button>
@@ -213,7 +223,6 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
               className={metric === METRIC ? "active" : ""}
               aria-pressed={metric === METRIC}
               disabled={metric !== METRIC}
-              title={metric === METRIC ? undefined : "Metric series is not yet exposed by /v1/stats"}
             >
               {metric}
             </button>
@@ -222,7 +231,7 @@ export function OverviewView({ stats, jobs }: { stats: Stats; jobs: readonly Job
 
         <div className="chart-summary">
           <b>{stats.runs24h}</b>
-          <small>runs in the last 24 hours · previous-period comparison needs a stats range parameter</small>
+          <small>runs in the last 24 hours</small>
           <span className="chart-legend">
             <i />
             total runs

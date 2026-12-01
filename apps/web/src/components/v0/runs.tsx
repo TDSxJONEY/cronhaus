@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Job, Run } from "../../lib/api.js";
-import { attemptLabel, errorLabel, formatDuration, formatTimestamp } from "../../lib/format.js";
+import { attemptLabel, errorLabel, formatDuration, formatTimestamp, httpStatusTone } from "../../lib/format.js";
 import { ArrowDownIcon, SearchIcon } from "../icons";
 import { RunInspector } from "./run-inspector";
 
@@ -88,7 +88,7 @@ export function RunsView({
           <h1>Run history</h1>
           <p>Every attempt, newest first. Select a run to inspect its trace.</p>
         </div>
-        <button className="button" type="button" disabled title="Sorting is fixed newest-first by the API">
+        <button className="button" type="button" disabled>
           <ArrowDownIcon />
           Newest first
         </button>
@@ -111,10 +111,7 @@ export function RunsView({
             </button>
           ))}
         </div>
-        <button className="button filter-button" type="button" disabled title="Advanced filters need a backend query parameter">
-          Filters
-        </button>
-      </div>
+        </div>
 
       {filtered.length === 0 ? (
         <div className="queue-summary">
@@ -160,7 +157,7 @@ export function RunsView({
                       <code>{attemptLabel(run.attempt, run.maxAttempts ?? run.attempt)}</code>
                     </td>
                     <td>
-                      <code className={run.state === "dead" ? "error-code" : "success-code"}>{run.httpStatus ?? "—"}</code>
+                      <code className={`${httpStatusTone(run.httpStatus)}-code`}>{run.httpStatus ?? "—"}</code>
                     </td>
                     <td>{formatDuration(run.durationMs)}</td>
                     <td>{run.finishedAt === null ? "in progress" : formatTimestamp(run.finishedAt)}</td>
@@ -190,20 +187,23 @@ export function RunsView({
 
           {/* Mobile: the run log as cards, because the six-column table is
               unreadable at 360px. Each card opens the same inspector. */}
-          <ul className="mobile-runs-list" style={{ display: "none", gap: 10, listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          <ul className="mobile-runs-list">
             {filtered.map((run) => {
               const name = run.jobName ?? jobNames.get(run.jobId) ?? "unknown job";
+              const target = typeof run.requestSnapshot === "object" && run.requestSnapshot !== null && "targetUrl" in run.requestSnapshot && typeof (run.requestSnapshot as { targetUrl?: unknown }).targetUrl === "string"
+                ? (run.requestSnapshot as { targetUrl: string }).targetUrl
+                : "—";
               return (
-                <li key={run.id} className="queue-summary" style={{ marginBottom: 0, alignItems: "flex-start" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <button type="button" style={{ border: 0, background: "none", padding: 0, color: "var(--text)", fontSize: 11, fontWeight: 600, textAlign: "left" }} onClick={() => openInspector(run.id)}>
+                <li key={run.id} className="queue-summary">
+                  <div className="mobile-card-main">
+                    <button className="mobile-card-title" type="button" onClick={() => openInspector(run.id)}>
                       {name}
                     </button>
-                    <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)" }}>
+                    <div className="num mobile-card-meta">
                       {attemptLabel(run.attempt, run.maxAttempts ?? run.attempt)} · HTTP {run.httpStatus ?? "—"} · {formatDuration(run.durationMs)}
                     </div>
-                    <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {typeof run.requestSnapshot === "object" && run.requestSnapshot !== null && "targetUrl" in run.requestSnapshot && typeof (run.requestSnapshot as { targetUrl?: unknown }).targetUrl === "string" ? (run.requestSnapshot as { targetUrl: string }).targetUrl : "—"}
+                    <div className="num mobile-card-meta mobile-card-meta--url">
+                      {target}
                     </div>
                   </div>
                   <Pill tone={toneFor(run.state)}>{run.state}</Pill>

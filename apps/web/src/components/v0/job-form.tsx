@@ -270,11 +270,11 @@ export function JobForm({ job, onDone }: JobFormProps) {
         </label>
         <label>
           Backoff
-          <select defaultValue="Exponential" disabled title="Backoff policy is set by the API defaults">
+          <select defaultValue="Exponential" disabled>
             <option>Exponential</option>
             <option>Fixed</option>
           </select>
-          <small>API-managed: 30s ×4, capped at 1h, with full jitter</small>
+          <small>30s ×4, capped at 1h, with full jitter</small>
         </label>
       </fieldset>
 

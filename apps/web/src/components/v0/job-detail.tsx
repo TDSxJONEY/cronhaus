@@ -134,10 +134,10 @@ export function JobDetailActions({ job }: { job: Job }) {
         {job.enabled ? <PauseIcon /> : <PlayIcon />}
         {job.enabled ? "Pause" : "Resume"}
       </button>
-      <button className="button button-quiet edit-job" type="button" disabled title="Job editing arrives in the next stage">
+      <Link className="button button-quiet edit-job" href={`/jobs/${job.id}/edit`}>
         <Settings2Icon />
         Edit settings
-      </button>
+      </Link>
       {failure === null ? null : <span className="text-bad">{failure}</span>}
     </div>
   );
@@ -362,7 +362,7 @@ export function JobDetailView({
 
       {tab === "Settings" ? (
         <div className="detail-content">
-          <Section title="Read-only settings">
+          <Section title="Job settings">
             <dl className="detail-spec">
               <dt>Method</dt>
               <dd>{job.method}</dd>
@@ -375,12 +375,9 @@ export function JobDetailView({
               <dt>Updated</dt>
               <dd>{formatTimestamp(job.updatedAt)}</dd>
             </dl>
-            <p className="upcoming-list">
-              <span>
-                Headers, request body, and full reliability editing are not exposed by the dashboard
-                yet; the API supports them via <code>{`PATCH /v1/jobs/${job.id}`}</code>.
-              </span>
-            </p>
+            <Link className="button" href={`/jobs/${job.id}/edit`}>
+              Edit this job
+            </Link>
           </Section>
         </div>
       ) : null}

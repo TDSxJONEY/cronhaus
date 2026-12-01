@@ -161,18 +161,12 @@ export function RunInspector({
                       </small>
                     </span>
                     <code className={finalFailed ? "error-code" : finalSuccess ? "success-code" : ""}>
-                      {isFinal ? (run.httpStatus ?? "—") : "503"}
+                      {isFinal ? run.httpStatus ?? "—" : "—"}
                     </code>
                   </div>
                 );
               })}
             </div>
-            {run.attempt > 1 ? (
-              <p style={{ marginTop: 8, fontSize: 9, color: "var(--muted)" }}>
-                Attempt timestamps before this one are not stored per attempt — the run row records the
-                attempt counter, not one row per retry.
-              </p>
-            ) : null}
           </section>
 
           <section className="inspector-section">
@@ -225,13 +219,13 @@ export function RunInspector({
               <pre className="json-body">{responsePreview === "" ? "No response recorded." : responsePreview}</pre>
             )}
             {run.responsePreview !== null && run.responsePreview.length > 1900 ? (
-              <p style={{ marginTop: 8, fontSize: 8, color: "var(--muted)" }}>
-                Preview capped at the configured byte limit — the full response is not stored.
+              <p className="inspector-note">
+                Response preview is capped for storage.
               </p>
             ) : null}
             {!isJson(run.responsePreview) && responsePreview.trim() !== "" ? (
-              <p style={{ marginTop: 8, fontSize: 8, color: "var(--muted)" }}>
-                Shown verbatim. HTML or plain text responses are never rendered as markup.
+              <p className="inspector-note">
+                Shown verbatim. Responses are never rendered as markup.
               </p>
             ) : null}
           </section>

@@ -1421,6 +1421,344 @@ select:focus-visible {
   color: var(--muted);
 }
 
+/* ------------------------------------------------------------------ tables */
+
+/*
+ * The dense table is the reference's spine: cells stack a primary line and a
+ * muted secondary line rather than wrapping into one-word columns, targets
+ * truncate, and the scroll container — not the page — absorbs a table wider
+ * than the viewport.
+ */
+
+.table-scroll {
+  width: 100%;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.data-table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-table th {
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+
+.data-table td {
+  height: 47px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: var(--hover);
+}
+
+.data-table td:first-child {
+  min-width: 175px;
+}
+
+.data-table td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.data-table td small code,
+.data-table td > code {
+  font: 9px ui-monospace, monospace;
+}
+
+.table-job {
+  max-width: 220px;
+  display: block;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 550;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table-job:hover {
+  text-decoration: underline;
+}
+
+.target-cell {
+  display: block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.table-actions button,
+.table-actions a {
+  width: 25px;
+  height: 25px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.table-actions button:hover,
+.table-actions a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.table-actions svg {
+  width: 13px;
+  height: 13px;
+}
+
+.table-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.small-action {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 7px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.small-action:hover {
+  background: var(--hover);
+}
+
+.small-action:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.success-code {
+  color: var(--success);
+}
+
+.warning-code {
+  color: var(--amber);
+}
+
+.error-code {
+  color: var(--danger);
+}
+
+[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ inline alert */
+
+.inline-alert a {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.inline-alert a svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ----------------------------------------------------------------- search palette */
+
+.search-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 15vh 16px 20px;
+  background: #0006;
+}
+
+.search-dialog {
+  width: min(510px, 100%);
+  max-height: 70vh;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 8px;
+}
+
+.search-dialog-input {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--line);
+}
+
+.search-dialog-input > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.search-dialog-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.search-dialog-input button {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 3px 5px;
+  color: var(--muted);
+  font: 8px ui-monospace, monospace;
+}
+
+.search-group-label {
+  padding: 11px 7px 5px;
+  color: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.search-result {
+  width: 100%;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 7px;
+  text-align: left;
+  font-size: 10px;
+}
+
+.search-result:hover {
+  background: var(--hover);
+}
+
+.search-result svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+
+.search-result span {
+  flex: 1;
+}
+
+.search-result small {
+  color: var(--muted);
+  font-size: 8px;
+}
+
+/* ------------------------------------------------------- stacked mobile cards */
+
+.mobile-job-list,
+.mobile-runs-list {
+  display: none;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+}
+
+.mobile-job-list li,
+.mobile-runs-list li {
+  align-items: flex-start;
+}
+
+.mobile-card-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-card-title {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.mobile-card-meta {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.mobile-card-meta--url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-card-actions {
+  margin-top: 8px;
+}
+
+.detail-actions-slot {
+  flex-basis: 100%;
+  display: flex;
+}
+
 /* ----------------------------------------------------- v0 inspector drawer */
 
 .overlay {
@@ -1646,6 +1984,13 @@ select:focus-visible {
   gap: 8px;
   padding: 0 20px;
   border-top: 1px solid var(--line);
+}
+
+.inspector-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
 }
 
 /* ------------------------------------------------------------- v0 job form */

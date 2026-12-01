@@ -91,3 +91,18 @@ export function truncateTarget(url: string, max = 48): string {
 export function attemptLabel(attempt: number, maxAttempts: number): string {
   return `${attempt}/${maxAttempts}`;
 }
+
+export type HttpStatusTone = "success" | "warning" | "error" | "muted";
+
+/**
+ * The colour an HTTP status earns. Green is reserved for a target that accepted
+ * the request, amber for a refusal the operator can fix, and red for the target
+ * failing on its side — a state pill and an HTTP code must not disagree.
+ */
+export function httpStatusTone(status: number | null): HttpStatusTone {
+  if (status === null) return "muted";
+  if (status >= 500) return "error";
+  if (status >= 400) return "warning";
+  if (status >= 200 && status < 300) return "success";
+  return "muted";
+}

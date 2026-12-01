@@ -9,7 +9,6 @@ import type { Job } from "../../lib/api.js";
 import { formatRelative } from "../../lib/format.js";
 import {
   AlertIcon,
-  FilterIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
@@ -194,11 +193,7 @@ export function JobsView({
             </button>
           ))}
         </div>
-        <button className="button filter-button" type="button" disabled title="Advanced filters need a backend query parameter">
-          <FilterIcon />
-          Filters
-        </button>
-      </div>
+        </div>
 
       {filtered.length === 0 ? (
         <div className="queue-summary">
@@ -281,21 +276,24 @@ export function JobsView({
             </table>
           </div>
 
-          <ul className="mobile-job-list" style={{ display: "none", gap: 10, listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          <ul className="mobile-job-list">
             {filtered.map((job) => (
-              <li key={job.id} className="queue-summary" style={{ marginBottom: 0, alignItems: "flex-start" }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link href={`/jobs/${job.id}`} style={{ fontSize: 11, fontWeight: 600, color: "var(--text)" }}>
+              <li key={job.id} className="queue-summary">
+                <div className="mobile-card-main">
+                  <Link className="mobile-card-title" href={`/jobs/${job.id}`}>
                     {job.name}
                   </Link>
-                  <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)" }}>
+                  <div className="num mobile-card-meta">
                     {job.scheduleType === "cron" ? job.cronExpression : job.scheduleType} ·{" "}
                     {job.enabled ? `next ${formatRelative(job.nextRunAt)}` : "paused"}
                   </div>
-                  <div className="num" style={{ marginTop: 4, fontSize: 9, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div className="num mobile-card-meta mobile-card-meta--url">
                     {job.method} {job.targetUrl}
                   </div>
-                  <div className="table-actions" style={{ marginTop: 8 }}>
+                  <div className="table-actions mobile-card-actions">
+                    <Link href={`/jobs/${job.id}/edit`} title="Edit" aria-label={`Edit ${job.name}`}>
+                      <Settings2Icon />
+                    </Link>
                     <button title={job.enabled ? "Pause" : "Resume"} aria-label={job.enabled ? `Pause ${job.name}` : `Resume ${job.name}`} disabled={DEMO_MODE || pendingJobId === job.id} onClick={() => toggle(job)}>
                       {job.enabled ? <PauseIcon /> : <PlayIcon />}
                     </button>

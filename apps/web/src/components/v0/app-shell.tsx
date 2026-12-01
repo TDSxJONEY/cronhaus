@@ -8,11 +8,9 @@ import type { Job } from "../../lib/api.js";
 import {
   ActivityIcon,
   AlarmClockIcon,
-  BellIcon,
   ChevronRightIcon,
   ClockIcon,
   GaugeIcon,
-  MenuIcon,
   MoonIcon,
   PlusIcon,
   SearchIcon,
@@ -51,7 +49,7 @@ function currentLabel(pathname: string): string {
   if (pathname.startsWith("/jobs")) return "Jobs";
   if (pathname.startsWith("/runs")) return "Runs";
   if (pathname.startsWith("/dead-letter")) return "Dead letter";
-  return "Workspace";
+  return "Scheduler";
 }
 
 export function AppShell({
@@ -170,16 +168,9 @@ export function AppShell({
             <SearchIcon />
             Search jobs <kbd>⌘K</kbd>
           </button>
-          <div className="sidebar-bottom">
-            <span className="live-dot" />
-            All systems operational
-          </div>
         </aside>
 
         <header className="mobile-header">
-          <Link className="mobile-menu" href="/jobs" aria-label="Open jobs">
-            <MenuIcon />
-          </Link>
           <span className="mobile-brand">
             <span className="brand-mark">
               <ClockIcon />
@@ -189,8 +180,6 @@ export function AppShell({
           <button className="icon-button" type="button" aria-label="Toggle theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
             <ThemeIcon />
           </button>
-          {/* Search on touch: Cmd-K does not exist on a phone, and the sidebar
-              trigger is display:none here, so the overlay needs a mobile entry. */}
           <button className="icon-button" type="button" aria-label="Search jobs" onClick={() => setSearchOpen(true)}>
             <SearchIcon />
           </button>
@@ -202,22 +191,14 @@ export function AppShell({
         <div className="workspace">
           <header className="topbar">
             <div className="breadcrumbs">
-              <span>Acme production</span>
+              <span>Cronhaus scheduler</span>
               <ChevronRightIcon />
               <b>{currentLabel(pathname)}</b>
             </div>
             <div className="top-actions">
-              <button className="search-trigger" type="button" onClick={() => setSearchOpen(true)}>
-                <SearchIcon />
-                Search <kbd>⌘K</kbd>
-              </button>
-              <button className="icon-button" type="button" aria-label="Notifications">
-                <BellIcon />
-              </button>
               <button className="icon-button theme-toggle" type="button" aria-label="Toggle theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
                 <ThemeIcon />
               </button>
-              <span className="avatar">AJ</span>
             </div>
           </header>
 
@@ -239,7 +220,7 @@ export function AppShell({
               <i className="live-dot" /> All systems operational
             </span>
             <span>
-              CRONHAUS <b>·</b> V1.8.2
+              CRONHAUS <b>·</b> SELF-HOSTED
             </span>
           </footer>
         </div>

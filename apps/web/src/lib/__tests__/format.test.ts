@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatRelative,
   formatTimestamp,
+  httpStatusTone,
   runStateMeta,
   truncateTarget,
 } from "../format.js";
@@ -88,5 +89,24 @@ describe("truncateTarget", () => {
 describe("attemptLabel", () => {
   it("shows the budget position, not just the count", () => {
     expect(attemptLabel(2, 5)).toBe("2/5");
+  });
+});
+
+describe("httpStatusTone", () => {
+  it("reserves green for a target that accepted the request", () => {
+    expect(httpStatusTone(200)).toBe("success");
+    expect(httpStatusTone(204)).toBe("success");
+  });
+
+  it("warns on a client refusal and fails on a target error", () => {
+    expect(httpStatusTone(404)).toBe("warning");
+    expect(httpStatusTone(429)).toBe("warning");
+    expect(httpStatusTone(500)).toBe("error");
+    expect(httpStatusTone(503)).toBe("error");
+  });
+
+  it("stays neutral when there is no status yet", () => {
+    expect(httpStatusTone(null)).toBe("muted");
+    expect(httpStatusTone(100)).toBe("muted");
   });
 });
